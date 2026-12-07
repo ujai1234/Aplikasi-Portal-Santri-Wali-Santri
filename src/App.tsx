@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { 
   User, RefreshCw, 
-  CheckCircle2, Sparkles, Clock, 
+  CheckCircle2, Clock,
   ChevronRight, LogOut, UploadCloud, Check
 } from 'lucide-react';
 import { FamilyProfile } from './components/FamilyProfile';
 import { BrandLogo } from './components/BrandLogo';
 import { SessionTimeoutManager } from './components/SessionTimeoutManager';
+import { TahfidzOverview } from './components/TahfidzOverview';
 import { authClient } from './lib/auth-client';
 import { apiJson, useGuardianStudents, clearLegacyStorage, endPortalSession } from './lib/portal-session';
 
@@ -532,172 +533,6 @@ function FinanceWidget({ studentId }: { studentId: string }) {
   );
 }
 
-function TahfidzWidget({ studentId }: { studentId: string }) {
-  const [tahfidz, setTahfidz] = useState<any>(null);
-  const [evaluations, setEvaluations] = useState<any[]>([]);
-  const [showAllEvals, setShowAllEvals] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(false);
-
-  useEffect(() => {
-    Promise.all([
-      apiJson(`/api/tahfidz/student-progress/${encodeURIComponent(studentId)}`),
-      apiJson(`/api/tahfidz/evaluations/${encodeURIComponent(studentId)}`)
-    ])
-      .then(([progressRes, evalsRes]) => {
-        setTahfidz(progressRes.data);
-        if (evalsRes.data) setEvaluations(evalsRes.data);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setFetchError(true);
-        setLoading(false);
-      });
-  }, [studentId]);
-
-  if (loading) {
-    return (
-      <div className="bqa-card p-6 text-center">
-        <RefreshCw className="animate-spin w-6 h-6 mx-auto text-emerald-600 mb-2" />
-        <p className="text-xs text-slate-500">Memuat evaluasi harian tahfidz...</p>
-      </div>
-    );
-  }
-
-  if (fetchError) return <p role="alert" className="bqa-card p-6">Data Tahfidz gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>;
-  const juzCompleted = typeof tahfidz?.juzCompleted === 'number' ? tahfidz.juzCompleted : null;
-  const progressPercent = juzCompleted === null ? 0 : Math.min(100, Math.max(0, Math.round((juzCompleted / 30) * 100)));
-
-  return (
-    <div className="bqa-card p-6">
-      <div className="mb-5 pb-3 border-b border-slate-100 flex justify-between items-center">
-        <div>
-          <h3 className="text-base font-bold text-slate-900 tracking-tight">Hafalan & Evaluasi Harian Tahfidz</h3>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">Setoran Hafalan Sesi Subuh & Maghrib serta Hasil Tasmi'</p>
-        </div>
-        {evaluations.length > 0 && (
-          <button 
-            onClick={() => setShowAllEvals(!showAllEvals)} 
-            className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
-          >
-            {showAllEvals ? 'Tutup Riwayat' : `Lihat Riwayat (${evaluations.length})`}
-          </button>
-        )}
-      </div>
-
-      {tahfidz ? (
-        <div className="space-y-5">
-          {/* Capaian Juz Highlight */}
-          <div className="bg-gradient-to-r from-emerald-50 via-teal-50/50 to-amber-50/50 p-4 rounded-2xl border border-emerald-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block mb-1">
-                Capaian Juz Al-Qur'an
-              </span>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#065f46] tracking-tight">{juzCompleted ?? 'Belum tercatat'}</span>
-                {juzCompleted !== null && <span className="text-sm font-semibold text-slate-600">/ 30 Juz ({progressPercent}%)</span>}
-              </div>
-            </div>
-
-            {tahfidz.lastTasmi ? (
-              <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200/80 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-amber-50 text-[#d97706] font-bold text-xl flex items-center justify-center border border-amber-200">
-                  {tahfidz.lastTasmi.score}
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Ujian Tasmi'</span>
-                  <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full inline-block mt-0.5">
-                    {tahfidz.lastTasmi.predicate || 'Belum tercatat'}
-                  </span>
-                </div>
-              </div>
-            ) : <span className="text-sm text-slate-500">Hasil Tasmi’ belum tercatat</span>}
-          </div>
-
-          {/* Visual Juz Progress Bar */}
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-500 mb-1.5">
-              <span>Target 30 Juz</span>
-              <span>{juzCompleted === null ? 'Belum tercatat' : `${juzCompleted} juz tercatat`}</span>
-            </div>
-            <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
-              <div 
-                className="bg-gradient-to-r from-[#065f46] to-[#047857] h-full rounded-full transition-all duration-500 shadow-sm"
-                style={{ width: `${Math.max(progressPercent, 4)}%` }}
-              ></div>
-            </div>
-          </div>
-          
-          {/* Setoran Terakhir Detail */}
-          {tahfidz.lastEvaluation && !showAllEvals && (
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#d97706]" /> Evaluasi Terakhir
-                </span>
-                <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200">
-                  {new Date(tahfidz.lastEvaluation.date).toLocaleDateString('id-ID')}
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center mb-2">
-                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                  tahfidz.lastEvaluation.status === 'Tuntas' 
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' 
-                    : 'bg-amber-100 text-amber-800 border border-amber-300'
-                }`}>
-                  ✓ {tahfidz.lastEvaluation.status}
-                </span>
-                <span className="text-xs font-medium text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200">
-                  Sesi {tahfidz.lastEvaluation.session}
-                </span>
-              </div>
-
-              {tahfidz.lastEvaluation.notes && (
-                <p className="text-xs text-slate-700 italic bg-white p-3 rounded-xl border border-slate-200/60 mt-2 font-medium leading-relaxed">
-                  "{tahfidz.lastEvaluation.notes}"
-                </p>
-              )}
-
-              <p className="text-[11px] text-slate-500 mt-2.5 text-right font-medium">
-                Disimak oleh: <span className="font-bold text-emerald-800">{tahfidz.lastEvaluation.teacherName}</span>
-              </p>
-            </div>
-          )}
-
-          {/* List All Daily Evaluations */}
-          {showAllEvals && (
-            <div className="space-y-3 pt-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Riwayat Evaluasi Harian:</h4>
-              {evaluations.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">Belum ada riwayat evaluasi harian.</p>
-              ) : (
-                evaluations.map((ev) => (
-                  <div key={ev.id} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 flex flex-col gap-1.5">
-                    <div className="flex justify-between items-center text-xs font-bold text-slate-800">
-                      <span>Sesi {ev.session} ({new Date(ev.date).toLocaleDateString('id-ID')})</span>
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] ${ev.status === 'Tuntas' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                        {ev.status}
-                      </span>
-                    </div>
-                    {ev.notes && <p className="text-xs text-slate-600 italic">"{ev.notes}"</p>}
-                    <p className="text-[10px] text-slate-400 text-right">Pengampu: {ev.teacherName || 'Muallim'}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-100 text-slate-500 text-xs italic">
-          Belum ada catatan progres tahfidz terkini.
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ParentFeedbackWidget({ studentId }: { studentId: string }) {
   const [category, setCategory] = useState('SARAN');
   const [message, setMessage] = useState('');
@@ -977,7 +812,7 @@ function Dashboard() {
   const activeStudent = studentsList[activeStudentIndex] || studentsList[0];
 
   return (
-    <div className="min-h-screen bg-[#faf9f6]">
+    <div className="min-h-screen bg-slate-50">
       <SessionTimeoutManager userId={user.id} onLogout={logout} />
       {/* Top Navbar */}
       <nav className="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-soft">
@@ -1000,7 +835,8 @@ function Dashboard() {
             <div className="flex items-center gap-1.5 sm:gap-6">
               <div className="flex items-center gap-1 sm:gap-3 border-r border-slate-200 pr-1.5 sm:pr-6">
                 <button 
-                  onClick={() => setActiveTab('HOME')} 
+                  onClick={() => setActiveTab('HOME')}
+                  aria-pressed={activeTab === 'HOME'}
                   className={`text-[10px] sm:text-xs font-bold transition-all py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer ${
                     activeTab === 'HOME' 
                       ? 'bg-emerald-50 text-[#065f46] border border-emerald-200 shadow-xs' 
@@ -1010,7 +846,8 @@ function Dashboard() {
                   Beranda
                 </button>
                 <button 
-                  onClick={() => setActiveTab('PROFILE')} 
+                  onClick={() => setActiveTab('PROFILE')}
+                  aria-pressed={activeTab === 'PROFILE'}
                   className={`text-[10px] sm:text-xs font-bold transition-all py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer ${
                     activeTab === 'PROFILE' 
                       ? 'bg-emerald-50 text-[#065f46] border border-emerald-200 shadow-xs' 
@@ -1047,80 +884,41 @@ function Dashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 animate-fade-up">
-        {/* Salam & Santri Hero Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 to-emerald-900 text-white rounded-3xl shadow-md p-6 sm:p-8 mb-8 relative overflow-hidden">
-          {/* SVG Geometric Pattern Overlay */}
-          <div 
-            className="absolute inset-0 opacity-10 pointer-events-none bg-repeat"
-            style={{
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.4'%3E%3Cpath d='M32 4l8 20 20 8-20 8-8 20-8-20-20-8 20-8z'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3C/g%3E%3C/svg%3E")`
-            }}
-          />
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex items-center gap-5">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-inner">
-                <User className="w-8 h-8 text-emerald-100" />
-              </div>
-              <div>
-                <p className="font-arabic text-amber-300 text-sm font-medium tracking-wide mb-1">
-                  بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-                </p>
-                
-                {studentsList.length > 1 ? (
-                  <div className="mb-2">
-                    <select
-                      value={activeStudentIndex < studentsList.length ? activeStudentIndex : 0}
-                      aria-label="Pilih santri"
-                      onChange={(e) => setActiveStudentIndex(Number(e.target.value))}
-                      className="bg-emerald-900/50 border border-emerald-600 text-white text-lg font-display font-extrabold rounded-xl px-4 py-2 focus:ring-2 focus:ring-amber-300 focus:outline-none appearance-none cursor-pointer pr-10 hover:bg-emerald-800 transition-colors"
-                      style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.75rem center', backgroundSize: '1.25em' }}
-                    >
-                      {studentsList.map((s: any, idx: number) => (
-                        <option key={s.id} value={idx} className="bg-emerald-900 text-white">{s.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <h1 className="text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-white">
-                    {activeStudent.name}
-                  </h1>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <span className="bg-black/25 text-amber-200 text-xs font-bold px-3 py-1 rounded-full border border-white/10">
-                    ID Santri: {activeStudent.nis || activeStudent.id}
-                  </span>
-                  <span className="bg-white/15 text-white text-xs font-semibold px-3 py-1 rounded-full border border-white/20">
-                    Kelas {activeStudent.className || '-'}
-                  </span>
-                  <span className="bg-emerald-400/20 text-emerald-200 text-xs font-semibold px-3 py-1 rounded-full border border-emerald-400/30">
-                    {activeStudent.gender === 'L' ? '(Ikhwan)' : activeStudent.gender === 'P' ? '(Akhwat)' : ''}
-                  </span>
-                </div>
-              </div>
+        <section aria-labelledby="student-dashboard-title" className="mb-5 grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-6 md:grid-cols-[minmax(0,1fr),minmax(13rem,18rem)] md:items-center">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-800">
+              <User className="size-5" aria-hidden="true" />
             </div>
-
-            {/* Quick Summary Pill in Banner */}
-            <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 flex items-center gap-4 self-start md:self-auto">
-              <div className="text-center px-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 block">Status Santri</span>
-                <span className="text-xs font-extrabold text-amber-300 uppercase tracking-wide">{activeStudent.status || 'Belum tercatat'}</span>
-              </div>
-              <div className="w-px h-8 bg-white/20"></div>
-              <div className="text-center px-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 block">Tahun Ajaran</span>
-                <span className="text-xs font-bold text-white">{schoolYear()}</span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-emerald-800">Ringkasan santri · Tahun ajaran {schoolYear()}</p>
+              <h1 id="student-dashboard-title" className="mt-0.5 break-words font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{activeStudent.name}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
+                {activeStudent.nis && <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1">NIS {activeStudent.nis}</span>}
+                {activeStudent.className && <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1">Kelas {activeStudent.className}</span>}
+                {activeStudent.status && <span className="max-w-full break-words rounded-md border border-slate-200 px-2 py-1">{activeStudent.status}</span>}
               </div>
             </div>
           </div>
-        </div>
+          {studentsList.length > 1 && (
+            <div className="min-w-0">
+              <label htmlFor="portal-student-selector" className="mb-1 block text-xs font-semibold text-slate-700">Pilih santri</label>
+              <select
+                id="portal-student-selector"
+                value={activeStudentIndex < studentsList.length ? activeStudentIndex : 0}
+                onChange={(e) => setActiveStudentIndex(Number(e.target.value))}
+                className="block min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"
+              >
+                {studentsList.map((student, index) => <option key={student.id} value={index}>{student.name}</option>)}
+              </select>
+            </div>
+          )}
+        </section>
 
         {/* Dynamic View Tab */}
         {activeTab === 'HOME' ? (
-          <div key={activeStudent.id} className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+          <div key={activeStudent.id} className="grid min-w-0 grid-cols-1 items-stretch gap-4 md:grid-cols-2 sm:gap-5">
             <div className="md:col-span-2">
-              <TahfidzWidget studentId={activeStudent.id} />
+              <TahfidzOverview studentId={activeStudent.id} />
             </div>
             
             <FinanceWidget studentId={activeStudent.id} />
