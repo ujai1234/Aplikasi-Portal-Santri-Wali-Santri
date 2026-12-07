@@ -6,7 +6,7 @@ WORKDIR /app
 # Copy package files
 COPY package.json package-lock.json ./
 # Include devDependencies (vite, typescript) even if NODE_ENV=production
-RUN npm install --legacy-peer-deps --include=dev
+RUN npm ci --legacy-peer-deps --include=dev
 
 # Copy source
 COPY . .
@@ -33,6 +33,11 @@ RUN printf 'server {\n\
 \n\
     # Handle client-side routing (React Router)\n\
     location / {\n\
+        add_header Cache-Control "no-store" always;\n\
+        add_header X-Content-Type-Options "nosniff" always;\n\
+        add_header X-Frame-Options "DENY" always;\n\
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;\n\
+        add_header Content-Security-Policy "frame-ancestors none; base-uri self; object-src none" always;\n\
         try_files $uri $uri/ /index.html;\n\
     }\n\
 \n\

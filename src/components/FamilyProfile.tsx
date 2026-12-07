@@ -5,7 +5,7 @@ import { compressImage } from '../utils/imageUtils';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-export const FamilyProfile = () => {
+export const FamilyProfile = ({userId}: {userId: string}) => {
   const [parentData, setParentData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -25,7 +25,7 @@ export const FamilyProfile = () => {
     scholarshipDocUrl: ''
   });
 
-  const currentUser = JSON.parse(localStorage.getItem('portal_santri_user') || '{}');
+  const [loadError, setLoadError] = useState(false);
 
   const showNotification = (message: string, type: 'success' | 'error') => {
     setNotification({ message, type });
@@ -33,9 +33,9 @@ export const FamilyProfile = () => {
   };
 
   useEffect(() => {
-    if (currentUser.id) {
-      fetch(`${API_URL}/api/parents/${currentUser.id}`, { credentials: 'include' })
-        .then(res => res.json())
+    if (userId) {
+      fetch(`${API_URL}/api/parents/${userId}`, { credentials: 'include' })
+        .then(res => { if (!res.ok) throw new Error('Profil gagal dimuat'); return res.json(); })
         .then(data => {
           if (data.data) {
             setParentData(data.data);
@@ -55,17 +55,17 @@ export const FamilyProfile = () => {
             });
           } else {
             // Parent record hasn't been created yet in parents table
-            setParentData({ id: currentUser.id, isNew: true });
+            setParentData({ id: userId, isNew: true });
           }
           setLoading(false);
         })
         .catch(err => {
           console.error(err);
-          setParentData({ id: currentUser.id, isNew: true });
+          setLoadError(true);
           setLoading(false);
         });
     }
-  }, [currentUser.id]);
+  }, [userId]);
 
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -97,7 +97,7 @@ export const FamilyProfile = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetId = parentData?.id || currentUser?.id;
+    const targetId = parentData?.id || userId;
     if (!targetId) {
       showNotification('Sesi tidak terdeteksi. Silakan re-login.', 'error');
       return;
@@ -128,6 +128,10 @@ export const FamilyProfile = () => {
     }
   };
 
+
+  if (loadError) return <div role="alert" className="bqa-card p-6">
+    Profil keluarga gagal dimuat. <button onClick={() => window.location.reload()} className="underline">Coba lagi</button>
+  </div>;
 
   if (loading) {
     return (
