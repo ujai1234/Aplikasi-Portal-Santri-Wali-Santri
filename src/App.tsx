@@ -9,6 +9,9 @@ import { FamilyProfile } from './components/FamilyProfile';
 import { BrandLogo } from './components/BrandLogo';
 import { SessionTimeoutManager } from './components/SessionTimeoutManager';
 import { TahfidzOverview } from './components/TahfidzOverview';
+import { GuardianAttendance } from './components/GuardianAttendance';
+import { GuardianMiniReport } from './components/GuardianMiniReport';
+import { GuardianContactBook } from './components/GuardianContactBook';
 import { authClient } from './lib/auth-client';
 import { apiJson, useGuardianStudents, clearLegacyStorage, endPortalSession } from './lib/portal-session';
 
@@ -281,106 +284,6 @@ function Login() {
   );
 }
 
-function AttendanceWidget({ studentId }: { studentId: string }) {
-  const [attendances, setAttendances] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/students/${studentId}/attendances`, { credentials: 'include' })
-      .then(res => { if (!res.ok) throw new Error('Permintaan gagal'); return res.json(); })
-      .then(data => {
-        setAttendances(Array.isArray(data) ? data : []);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setFailed(true);
-        setLoading(false);
-      });
-  }, [studentId]);
-
-  if (failed) return <p role="alert" className="bqa-card p-6">Data gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>;
-  if (loading) {
-    return (
-      <div className="bqa-card p-6 text-center">
-        <RefreshCw className="animate-spin w-6 h-6 mx-auto text-emerald-600 mb-2" />
-        <p className="text-xs text-slate-500">Memuat rekap kehadiran...</p>
-      </div>
-    );
-  }
-
-  const total = attendances.length || 1;
-  const hadir = attendances.filter(a => a.status === 'HADIR').length;
-  const sakit = attendances.filter(a => a.status === 'SAKIT').length;
-  const izin = attendances.filter(a => a.status === 'IZIN').length;
-  const alpa = attendances.filter(a => a.status === 'ALPA').length;
-  const attendanceRate = attendances.length > 0 ? Math.round((hadir / total) * 100) : 100;
-
-  return (
-    <div className="bqa-card p-6">
-      <div className="mb-5 pb-3 border-b border-slate-100">
-        <h3 className="text-base font-bold text-slate-900 tracking-tight">Rekap Kehadiran</h3>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">Bulan Ini • Tingkat Kehadiran: <span className="font-bold text-emerald-700">{attendanceRate}%</span></p>
-      </div>
-
-      {/* Modern Progress Bar */}
-      <div className="mb-5 bg-slate-100 h-2.5 rounded-full overflow-hidden flex">
-        <div style={{ width: `${(hadir / total) * 100}%` }} className="bg-emerald-500 h-full transition-all" title={`Hadir: ${hadir}`} />
-        <div style={{ width: `${(sakit / total) * 100}%` }} className="bg-amber-400 h-full transition-all" title={`Sakit: ${sakit}`} />
-        <div style={{ width: `${(izin / total) * 100}%` }} className="bg-blue-400 h-full transition-all" title={`Izin: ${izin}`} />
-        <div style={{ width: `${(alpa / total) * 100}%` }} className="bg-rose-500 h-full transition-all" title={`Alpa: ${alpa}`} />
-      </div>
-      
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <div className="flex flex-col items-center bg-emerald-50/60 p-3 rounded-xl border border-emerald-200/60">
-          <span className="text-2xl font-extrabold text-emerald-700">{hadir}</span>
-          <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider mt-0.5">Hadir</span>
-        </div>
-        <div className="flex flex-col items-center bg-amber-50/60 p-3 rounded-xl border border-amber-200/60">
-          <span className="text-2xl font-extrabold text-amber-600">{sakit}</span>
-          <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider mt-0.5">Sakit</span>
-        </div>
-        <div className="flex flex-col items-center bg-blue-50/60 p-3 rounded-xl border border-blue-200/60">
-          <span className="text-2xl font-extrabold text-blue-600">{izin}</span>
-          <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider mt-0.5">Izin</span>
-        </div>
-        <div className="flex flex-col items-center bg-rose-50/60 p-3 rounded-xl border border-rose-200/60">
-          <span className="text-2xl font-extrabold text-rose-600">{alpa}</span>
-          <span className="text-[11px] font-bold text-rose-800 uppercase tracking-wider mt-0.5">Alpa</span>
-        </div>
-      </div>
-
-      {attendances.length > 0 ? (
-        <div className="pt-4 border-t border-slate-100">
-          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">Aktivitas Presensi Terakhir</p>
-          <div className="space-y-2.5">
-            {attendances.slice(0, 3).map((att) => (
-              <div key={att.id} className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <span className="text-xs font-semibold text-slate-800">{att.journal?.topic || 'Sesi Pembelajaran Tahfidz'}</span>
-                </div>
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                  att.status === 'HADIR' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                  att.status === 'SAKIT' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                  att.status === 'IZIN' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
-                  {att.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="text-center py-4 bg-slate-50 rounded-xl border border-slate-100 text-slate-500 text-xs italic">
-          Belum ada rekapan presensi untuk bulan berjalan.
-        </div>
-      )}
-    </div>
-  );
-}
-
 function FinanceWidget({ studentId }: { studentId: string }) {
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -649,145 +552,6 @@ function ParentFeedbackWidget({ studentId }: { studentId: string }) {
 }
 
 
-function AcademicsWidget({ studentId }: { studentId: string }) {
-  const [grades, setGrades] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/students/${studentId}/academics`, { credentials: 'include' })
-      .then(res => { if (!res.ok) throw new Error('Permintaan gagal'); return res.json(); })
-      .then(data => {
-        if (data.grades) {
-          setGrades(data.grades);
-        }
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setFailed(true);
-        setLoading(false);
-      });
-  }, [studentId]);
-
-  if (failed) return <p role="alert" className="bqa-card p-6">Data gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>;
-  if (loading) {
-    return (
-      <div className="bqa-card p-6 text-center">
-        <RefreshCw className="animate-spin w-6 h-6 mx-auto text-emerald-600 mb-2" />
-        <p className="text-xs text-slate-500">Memuat rapor mini...</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bqa-card p-6">
-      <div className="mb-5 pb-3 border-b border-slate-100">
-        <h3 className="text-base font-bold text-slate-900 tracking-tight">Rapor Mini & Evaluasi Tugas</h3>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">Capaian Pembelajaran Akademik</p>
-      </div>
-
-      {grades.length === 0 ? (
-        <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-100 text-slate-500 text-xs italic">
-          Belum ada nilai evaluasi atau tugas yang diinput.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {grades.map((g) => (
-            <div key={g.id} className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80 flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded border border-blue-100 inline-block">
-                  Materi / Tugas
-                </span>
-                <p className="text-xs font-bold text-slate-800">{g.assignment?.title}</p>
-                {g.feedback && (
-                  <p className="text-xs text-slate-500 italic">"{g.feedback}"</p>
-                )}
-              </div>
-              <div className="text-right shrink-0">
-                <span className={`text-xl font-extrabold px-2.5 py-1 rounded-xl inline-block ${
-                  g.score >= 80 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                  g.score >= 60 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                  'bg-rose-50 text-rose-700 border border-rose-200'
-                }`}>
-                  {g.score}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CommunicationBookWidget({ studentId }: { studentId: string }) {
-  const [notes, setNotes] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/students/${studentId}/notes`, { credentials: 'include' })
-      .then(res => { if (!res.ok) throw new Error('Permintaan gagal'); return res.json(); })
-      .then(data => {
-        setNotes(data.data || []);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setFailed(true);
-        setLoading(false);
-      });
-  }, [studentId]);
-
-  if (failed) return <p role="alert" className="bqa-card p-6">Data gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>;
-  if (loading) {
-    return (
-      <div className="bqa-card p-6 text-center">
-        <RefreshCw className="animate-spin w-6 h-6 mx-auto text-emerald-600 mb-2" />
-        <p className="text-xs text-slate-500">Memuat catatan guru...</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bqa-card p-6">
-      <div className="mb-5 pb-3 border-b border-slate-100">
-        <h3 className="text-base font-bold text-slate-900 tracking-tight">Buku Penghubung & Catatan</h3>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">Informasi & Evaluasi dari Muallim</p>
-      </div>
-
-      {notes.length === 0 ? (
-        <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-100 text-slate-500 text-xs italic">
-          Belum ada catatan khusus dari guru/muallim.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {notes.map((note) => (
-            <div key={note.id} className="bg-slate-50/80 p-4 rounded-2xl border border-slate-200/80 transition-all">
-              <div className="flex items-center justify-between mb-2">
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                  note.type === 'KEDISIPLINAN' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                  note.type === 'PRESTASI' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                  'bg-blue-50 text-blue-700 border-blue-200'
-                }`}>
-                  {note.type}
-                </span>
-                <span className="text-xs text-slate-400 font-medium">
-                  {new Date(note.createdAt).toLocaleDateString('id-ID')}
-                </span>
-              </div>
-              <p className="text-xs text-slate-700 whitespace-pre-wrap font-medium leading-relaxed">
-                {note.note}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Dashboard() {
   const navigate = useNavigate();
   const { data: session, isPending, error: sessionError } = authClient.useSession();
@@ -916,25 +680,43 @@ function Dashboard() {
 
         {/* Dynamic View Tab */}
         {activeTab === 'HOME' ? (
-          <div key={activeStudent.id} className="grid min-w-0 grid-cols-1 items-stretch gap-4 md:grid-cols-2 sm:gap-5">
-            <div className="md:col-span-2">
-              <TahfidzOverview studentId={activeStudent.id} />
-            </div>
-            
-            <FinanceWidget studentId={activeStudent.id} />
-            
-            <AttendanceWidget studentId={activeStudent.id} />
-
-            <div className="md:col-span-2">
-              <AcademicsWidget studentId={activeStudent.id} />
-            </div>
-            
-            <div className="md:col-span-2">
-              <CommunicationBookWidget studentId={activeStudent.id} />
-            </div>
-
-            <div className="md:col-span-2">
-              <ParentFeedbackWidget studentId={activeStudent.id} />
+          <div key={activeStudent.id} className="min-w-0 space-y-5">
+            <nav aria-label="Bagian ringkasan santri" className="flex flex-wrap gap-2">
+              {[
+                ['kehadiran', 'Kehadiran'], ['rapor-mini', 'Rapor Mini'],
+                ['buku-penghubung', 'Buku Penghubung'], ['tahfidz', 'Tahfidz'], ['keuangan', 'Keuangan'], ['masukan', 'Kirim Masukan'],
+              ].map(([id, label]) => (
+                <a key={id} href={`#${id}`} onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                  const section = document.getElementById(id);
+                  if (!section) return;
+                  event.preventDefault();
+                  section.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: 'start' });
+                }} className="inline-flex min-h-9 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
+                  {label}
+                </a>
+              ))}
+            </nav>
+            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,4fr),minmax(0,5fr)] sm:gap-5">
+              <div id="kehadiran" tabIndex={-1} className="min-w-0 scroll-mt-20">
+                <GuardianAttendance studentId={activeStudent.id} />
+              </div>
+              <div id="rapor-mini" tabIndex={-1} className="min-w-0 scroll-mt-20">
+                <GuardianMiniReport studentId={activeStudent.id} />
+              </div>
+              <div id="buku-penghubung" tabIndex={-1} className="min-w-0 scroll-mt-20 lg:col-span-2">
+                <GuardianContactBook studentId={activeStudent.id} />
+              </div>
+              <div id="tahfidz" tabIndex={-1} className="min-w-0 scroll-mt-20 lg:col-span-2">
+                <TahfidzOverview studentId={activeStudent.id} />
+              </div>
+              <div id="keuangan" tabIndex={-1} className="min-w-0 scroll-mt-20">
+                <FinanceWidget studentId={activeStudent.id} />
+              </div>
+              <div id="masukan" tabIndex={-1} className="min-w-0 scroll-mt-20">
+                <ParentFeedbackWidget studentId={activeStudent.id} />
+              </div>
             </div>
           </div>
         ) : (
