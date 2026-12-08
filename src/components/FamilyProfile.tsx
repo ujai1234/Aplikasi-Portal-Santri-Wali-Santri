@@ -1,403 +1,385 @@
-import React, { useState, useEffect } from 'react';
-import { User, Save, ShieldCheck, Image as ImageIcon, FileText, X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { FileCheck, FileText, LockKeyhole, ShieldCheck, Users } from 'lucide-react';
+import { apiJson, PortalApiError } from '../lib/portal-session';
 import { compressImage } from '../utils/imageUtils';
 
+const path = '/api/portal/family-profile';
+const input = 'block min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-700 disabled:bg-slate-50 sm:text-sm';
+const primary = 'inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-not-allowed disabled:opacity-50';
+const secondary = 'inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50';
+const tile = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+type Contact = { phone: string; address: string };
+type Details = {
+  nik: string; kkNumber: string; job: string; income: string; vehicle: string;
+  homeOwnership: string; scholarshipType: string;
+};
+const docLabels = { ktp: 'Foto KTP wali', kk: 'Foto Kartu Keluarga', beasiswa: 'Bukti beasiswa' } as const;
+type DocKind = keyof typeof docLabels;
+type DocPatch = Partial<Record<DocKind, string | null>>;
+type PrivateData = Details & { documents: Record<DocKind, boolean> };
+type Alert = { error?: boolean; text: string };
+const detailLabels = {
+  nik: 'NIK wali', kkNumber: 'Nomor Kartu Keluarga', job: 'Pekerjaan utama',
+  income: 'Penghasilan bulanan', vehicle: 'Kendaraan', homeOwnership: 'Status tempat tinggal',
+  scholarshipType: 'Jalur masuk / beasiswa',
+} as const;
+const detailChoices: Partial<Record<keyof Details, string[]>> = {
+  income: ['< 2 Juta', '2 - 5 Juta', '5 - 10 Juta', '> 10 Juta'],
+  vehicle: ['Tidak Ada', 'Motor', 'Mobil', 'Motor & Mobil'],
+  homeOwnership: ['Milik Sendiri', 'Sewa / Kontrak', 'Menumpang', 'Rumah Dinas'],
+  scholarshipType: ['Tidak Ada', 'KIP', 'KJP', 'BSM', 'Yatim/Piatu', 'Dhuafa', 'Prestasi'],
+};
 
-export const FamilyProfile = ({userId}: {userId: string}) => {
-  const [parentData, setParentData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [notification, setNotification] = useState<{message: string, type: 'success' | 'error'} | null>(null);
-  const [formData, setFormData] = useState({
-    nik: '',
-    kkNumber: '',
-    phone: '',
-    address: '',
-    job: '',
-    income: '',
-    vehicle: '',
-    homeOwnership: '',
-    scholarshipType: '',
-    ktpUrl: '',
-    kkUrl: '',
-    scholarshipDocUrl: ''
+function profileError(error: unknown, fallback: string) {
+  if (error instanceof PortalApiError) {
+    if (error.status === 401) return 'Sesi berakhir. Masuk kembali ke Portal Wali.';
+    if (error.status === 403) return 'Profil belum bisa diakses. Hubungi TU untuk memeriksa relasi santri.';
+    if (error.status === 400 || error.status === 413) return 'Periksa format isian dan ukuran lampiran.';
+  }
+  return fallback;
+}
+const normalize = <T extends Record<string, string | null>>(data: T) =>
+  Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value || ''])) as unknown as { [K in keyof T]: string };
+const changed = <T extends Record<string, string>>(draft: T, original: T) =>
+  Object.fromEntries(Object.keys(draft).filter(key => draft[key].trim() !== original[key]).map(key => [key, draft[key].trim()])) as Partial<T>;
+const normalizeDraft = <T extends Record<string, string>>(draft: T) =>
+  Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as T;
+const write = (target: string, values: object, signal: AbortSignal) =>
+  apiJson<{ success: boolean }>(target, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values), signal,
   });
 
-  const [loadError, setLoadError] = useState(false);
+function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+  return <div className="min-w-0">
+    <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-slate-800">{label}</label>
+    {children}
+    {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">{hint}</p>}
+  </div>;
+}
 
-  const showNotification = (message: string, type: 'success' | 'error') => {
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 4000);
-  };
+function Feedback({ alert }: { alert: Alert | null }) {
+  if (!alert) return null;
+  return <p role={alert.error ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${alert.error ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>{alert.text}</p>;
+}
+
+function usePendingRequests() {
+  const pending = useRef(new Set<AbortController>());
+  useEffect(() => () => {
+    for (const request of pending.current) request.abort();
+    pending.current.clear();
+  }, []);
+  return pending;
+}
+
+function ContactSection({ onAccessChanged }: { onAccessChanged: (verified: boolean) => void }) {
+  const [version, setVersion] = useState(0);
+  const [draft, setDraft] = useState<Contact>();
+  const [original, setOriginal] = useState<Contact>();
+  const [loadError, setLoadError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [alert, setAlert] = useState<Alert | null>(null);
+  const pending = usePendingRequests();
 
   useEffect(() => {
-    if (userId) {
-      fetch(`${API_URL}/api/parents/${userId}`, { credentials: 'include' })
-        .then(res => { if (!res.ok) throw new Error('Profil gagal dimuat'); return res.json(); })
-        .then(data => {
-          if (data.data) {
-            setParentData(data.data);
-            setFormData({
-              nik: data.data.nik || '',
-              kkNumber: data.data.kkNumber || '',
-              phone: data.data.phone || '',
-              address: data.data.address || '',
-              job: data.data.job || '',
-              income: data.data.income || '',
-              vehicle: data.data.vehicle || '',
-              homeOwnership: data.data.homeOwnership || '',
-              scholarshipType: data.data.scholarshipType || '',
-              ktpUrl: data.data.ktpUrl || '',
-              kkUrl: data.data.kkUrl || '',
-              scholarshipDocUrl: data.data.scholarshipDocUrl || ''
-            });
-          } else {
-            // Parent record hasn't been created yet in parents table
-            setParentData({ id: userId, isNew: true });
-          }
-          setLoading(false);
-        })
-        .catch(err => {
-          console.error(err);
-          setLoadError(true);
-          setLoading(false);
-        });
-    }
-  }, [userId]);
+    const controller = new AbortController();
+    apiJson<{ data: Contact }>(path, { signal: controller.signal }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      const fetched = normalize({ phone: data.phone, address: data.address });
+      setDraft(fetched);
+      setOriginal(fetched);
+      onAccessChanged(true);
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error instanceof PortalApiError && [401, 403].includes(error.status)) onAccessChanged(false);
+      setLoadError(profileError(error, 'Kontak keluarga tidak dapat dimuat.'));
+    });
+    return () => controller.abort();
+  }, [version, onAccessChanged]);
 
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, fieldName: 'ktpUrl' | 'kkUrl' | 'scholarshipDocUrl') => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      showNotification('Ukuran file maksimal 5MB', 'error');
-      return;
-    }
+  const patch = draft && original ? changed(draft, original) : {};
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || saving || !Object.keys(patch).length) return;
+    const request = new AbortController();
+    pending.current.add(request);
     setSaving(true);
+    setAlert(null);
     try {
-      const compressedBase64 = await compressImage(file, 1200, 1200, 0.7);
-      setFormData({ ...formData, [fieldName]: compressedBase64 });
+      await write(path, patch, request.signal);
+      if (request.signal.aborted) return;
+      const saved = normalizeDraft(draft);
+      setOriginal(saved);
+      setDraft(saved);
+      setAlert({ text: 'Kontak keluarga diperbarui.' });
     } catch (error) {
-      console.error(error);
-      showNotification('Gagal memproses gambar', 'error');
+      if (request.signal.aborted) return;
+      if (error instanceof PortalApiError && [401, 403].includes(error.status)) {
+        setDraft(undefined);
+        setOriginal(undefined);
+        setLoadError(profileError(error, 'Profil tidak dapat diakses.'));
+        onAccessChanged(false);
+      } else setAlert({ error: true, text: profileError(error, 'Kontak tidak tersimpan. Silakan coba lagi.') });
     } finally {
-      setSaving(false);
+      pending.current.delete(request);
+      if (!request.signal.aborted) setSaving(false);
     }
-  };
-
-  const removeImage = (fieldName: 'ktpUrl' | 'kkUrl' | 'scholarshipDocUrl') => {
-    setFormData({ ...formData, [fieldName]: '' });
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetId = parentData?.id || userId;
-    if (!targetId) {
-      showNotification('Sesi tidak terdeteksi. Silakan re-login.', 'error');
-      return;
-    }
-    
-    setSaving(true);
-    try {
-      const res = await fetch(`${API_URL}/api/parents/${targetId}`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      if (res.ok) {
-        const result = await res.json();
-        if (result.data) {
-          setParentData(result.data);
-        }
-        showNotification('Profil keluarga berhasil disimpan dan tersinkronisasi', 'success');
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        showNotification(errData.error || 'Gagal menyimpan profil', 'error');
-      }
-    } catch (err) {
-      showNotification('Terjadi kesalahan jaringan', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-
-  if (loadError) return <div role="alert" className="bqa-card p-6">
-    Profil keluarga gagal dimuat. <button onClick={() => window.location.reload()} className="underline">Coba lagi</button>
-  </div>;
-
-  if (loading) {
-    return (
-      <div className="bqa-card p-8 text-center text-slate-500 font-medium">
-        Memuat data profil keluarga...
-      </div>
-    );
   }
 
-  return (
-    <div className="bqa-card p-6 sm:p-8">
-      <div className="flex items-center gap-4 mb-6 border-b pb-5 border-slate-200/80">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#065f46] flex items-center justify-center border border-emerald-200">
-          <User className="w-6 h-6" />
+  return <section aria-labelledby="profile-contact-title" className={tile}>
+    <h2 id="profile-contact-title" className="text-base font-bold text-slate-900">Kontak keluarga</h2>
+    <p className="mt-1 text-sm text-slate-600">Nomor dan alamat yang dapat digunakan TU untuk menghubungi keluarga.</p>
+    {loadError ? <div className="mt-4 space-y-2">
+      <Feedback alert={{ error: true, text: loadError }} />
+      <button type="button" className={secondary} onClick={() => { setLoadError(undefined); setVersion(current => current + 1); }}>Coba lagi</button>
+    </div> : draft ? <form onSubmit={save} autoComplete="off" className="mt-4 space-y-4">
+      <Field id="family-phone" label="Nomor telepon / WhatsApp">
+        <input id="family-phone" type="tel" value={draft.phone} maxLength={50} autoComplete="off"
+          disabled={saving} onChange={event => setDraft({ ...draft, phone: event.target.value })} className={input} />
+      </Field>
+      <Field id="family-address" label="Alamat rumah">
+        <textarea id="family-address" rows={3} value={draft.address} maxLength={1000}
+          disabled={saving} onChange={event => setDraft({ ...draft, address: event.target.value })} className={input} />
+      </Field>
+      <Feedback alert={alert} />
+      <button type="submit" className={primary} disabled={saving || !Object.keys(patch).length}>{saving ? 'Menyimpan…' : 'Simpan kontak'}</button>
+    </form> : <p role="status" className="mt-4 text-sm text-slate-600">Memuat kontak…</p>}
+  </section>;
+}
+
+function PrivateSection({ onClose }: { onClose: () => void }) {
+  const [draft, setDraft] = useState<Details>();
+  const [original, setOriginal] = useState<Details>();
+  const [storedDocs, setStoredDocs] = useState<PrivateData['documents']>({ ktp: false, kk: false, beasiswa: false });
+  const [docPatch, setDocPatch] = useState<DocPatch>({});
+  const [preview, setPreview] = useState<{ kind: DocKind; src: string }>();
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [alert, setAlert] = useState<Alert | null>(null);
+  const pending = usePendingRequests();
+  const inView = useRef(true);
+  useEffect(() => {
+    inView.current = true;
+    const request = new AbortController();
+    apiJson<{ data: PrivateData }>(path + '/private', { signal: request.signal }).then(({ data }) => {
+      if (request.signal.aborted) return;
+      const { documents, ...details } = data;
+      const fetched = normalize(details);
+      setDraft(fetched);
+      setOriginal(fetched);
+      setStoredDocs(documents);
+    }).catch((error) => {
+      if (!request.signal.aborted) setLoadError(profileError(error, 'Data sensitif tidak dapat dimuat. Tutup lalu coba lagi.'));
+    });
+    return () => { inView.current = false; request.abort(); };
+  }, []);
+  const blocked = processing || loadingPreview || saving;
+  const patch = draft && original ? changed(draft, original) : {};
+  const dirty = Boolean(Object.keys(patch).length || Object.keys(docPatch).length);
+  const resetDocPatch = (kind: DocKind) => setDocPatch(previous => {
+    const next = { ...previous };
+    delete next[kind];
+    return next;
+  });
+
+  async function selectFile(kind: DocKind, file?: File) {
+    if (!file || blocked) return;
+    setPreview(undefined);
+    setAlert(null);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setAlert({ error: true, text: 'Pilih JPG, PNG, atau WebP dengan ukuran maksimal 5 MB.' });
+      return;
+    }
+    setProcessing(true);
+    try {
+      const src = await compressImage(file, 1600, 1600, 0.82);
+      if (src.length > 1_800_000 || !src.startsWith('data:image/jpeg;base64,')) throw new Error();
+      if (inView.current) setDocPatch(previous => ({ ...previous, [kind]: src }));
+    } catch {
+      if (inView.current) setAlert({ error: true, text: 'Gambar tidak dapat diproses. Coba gunakan gambar lain.' });
+    } finally {
+      if (inView.current) setProcessing(false);
+    }
+  }
+
+  async function openPreview(kind: DocKind) {
+    setPreview(undefined);
+    setAlert(null);
+    const local = docPatch[kind];
+    if (local) return setPreview({ kind, src: local });
+    setLoadingPreview(true);
+    const request = new AbortController();
+    pending.current.add(request);
+    try {
+      const { data } = await apiJson<{ data: string }>(path + '/documents/' + kind, { signal: request.signal });
+      if (request.signal.aborted) return;
+      // Never load a URL or active (SVG/HTML) payload in place of a private photo.
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error();
+      setPreview({ kind, src: data });
+    } catch (error) {
+      if (!request.signal.aborted) setAlert({ error: true, text: profileError(error, 'Pratinjau tidak tersedia. Hubungi TU bila perlu.') });
+    } finally {
+      pending.current.delete(request);
+      if (!request.signal.aborted) setLoadingPreview(false);
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || blocked || !dirty) return;
+    const request = new AbortController();
+    pending.current.add(request);
+    setPreview(undefined);
+    setSaving(true);
+    setAlert(null);
+    try {
+      await write(path + '/private', { ...patch, ...(Object.keys(docPatch).length ? { documents: docPatch } : {}) }, request.signal);
+      if (request.signal.aborted) return;
+      const saved = normalizeDraft(draft);
+      setDraft(saved);
+      setOriginal(saved);
+      setStoredDocs(previous => {
+        const next = { ...previous };
+        for (const [kind, value] of Object.entries(docPatch)) next[kind as DocKind] = value !== null;
+        return next;
+      });
+      setDocPatch({});
+      setAlert({ text: 'Data identitas dan dokumen diperbarui.' });
+    } catch (error) {
+      if (request.signal.aborted) return;
+      if (error instanceof PortalApiError && [401, 403].includes(error.status)) {
+        setDraft(undefined);
+        setOriginal(undefined);
+        setDocPatch({});
+        setStoredDocs({ ktp: false, kk: false, beasiswa: false });
+        setLoadError(profileError(error, 'Profil tidak dapat diakses.'));
+      } else setAlert({ error: true, text: profileError(error, 'Perubahan tidak tersimpan. Silakan coba lagi.') });
+    } finally {
+      pending.current.delete(request);
+      if (!request.signal.aborted) setSaving(false);
+    }
+  }
+
+  return <div aria-label="Data identitas dan dokumen" className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-slate-600" role="status">{loadError ? 'Data tidak dapat ditampilkan.' : draft ? 'Data sensitif sedang ditampilkan.' : 'Memuat data sensitif…'}</p>
+      <button type="button" disabled={saving} className={secondary} onClick={() => {
+        if (!dirty || window.confirm('Tutup dan buang perubahan data sensitif yang belum disimpan?')) onClose();
+      }}>Sembunyikan</button>
+    </div>
+    {loadError && <Feedback alert={{ error: true, text: loadError }} />}
+    {draft && <form onSubmit={save} autoComplete="off" className="space-y-5">
+      <fieldset disabled={saving} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-bold text-slate-900">Identitas dan keterangan</legend>
+        {(Object.keys(detailLabels) as Array<keyof Details>).map(key => {
+          const id = 'family-' + key;
+          const choices = detailChoices[key];
+          const digits = key === 'nik' || key === 'kkNumber';
+          const value = draft[key];
+          return <Field key={key} id={id} label={detailLabels[key]} hint={digits ? '16 digit, jika diperlukan TU.' : undefined}>
+            {choices ? <select id={id} value={value} onChange={event => setDraft({ ...draft, [key]: event.target.value })} className={input}>
+              <option value="">Belum diisi</option>
+              {value && !choices.includes(value) && <option value={value}>{value}</option>}
+              {choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
+            </select> : <input id={id} value={value} autoComplete="off" spellCheck={false}
+              aria-describedby={digits ? id + '-hint' : undefined} inputMode={digits ? 'numeric' : undefined}
+              maxLength={digits ? 16 : 120} onChange={event => setDraft({ ...draft, [key]: digits ? event.target.value.replace(/[^0-9]/g, '') : event.target.value })} className={input} />}
+          </Field>;
+        })}
+      </fieldset>
+      <fieldset disabled={blocked} className="min-w-0 border-t border-slate-200 pt-4">
+        <legend className="sr-only">Dokumen pendukung</legend>
+        <h3 className="text-sm font-bold text-slate-900">Dokumen pendukung</h3>
+        <p className="mt-1 text-xs text-slate-600">Unggah hanya bila diminta TU. Format JPG, PNG, atau WebP, maksimal 5 MB.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {(Object.keys(docLabels) as DocKind[]).map(kind => {
+            const value = docPatch[kind];
+            const exists = value === undefined ? storedDocs[kind] : value !== null;
+            const Icon = exists ? FileCheck : FileText;
+            return <div key={kind} className="min-w-0 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-emerald-800" aria-hidden="true" />
+                <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-900">{docLabels[kind]}</p>
+                  <p className="text-xs text-slate-600">{value === null ? 'Akan dihapus saat disimpan' : value ? 'Siap disimpan' : exists ? 'Tersimpan' : 'Belum diunggah'}</p></div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <label className={`${secondary} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700`}>
+                  <span>{exists ? 'Ganti' : 'Unggah'}</span>
+                  <input type="file" aria-label={`${exists ? 'Ganti' : 'Unggah'} ${docLabels[kind]}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    accept="image/jpeg,image/png,image/webp" onChange={event => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      void selectFile(kind, file);
+                    }} />
+                </label>
+                {exists && <button type="button" aria-label={`Lihat ${docLabels[kind]}`} className={secondary} onClick={() => void openPreview(kind)}>Lihat</button>}
+                {exists && <button type="button" aria-label={`Hapus ${docLabels[kind]}`} className={secondary} onClick={() => {
+                  setPreview(undefined);
+                  if (storedDocs[kind]) setDocPatch(previous => ({ ...previous, [kind]: null }));
+                  else resetDocPatch(kind);
+                }}>Hapus</button>}
+                {value !== undefined && <button type="button" aria-label={`Batalkan perubahan ${docLabels[kind]}`} className={secondary} onClick={() => {
+                  setPreview(undefined); resetDocPatch(kind);
+                }}>Batal</button>}
+              </div>
+            </div>;
+          })}
         </div>
-        <div>
-          <h2 className="text-xl font-display font-bold text-slate-900 tracking-tight">Profil & Data Keluarga Santri</h2>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">Fasilitas Pembaruan Mandiri (Self-Service MDM) Terhubung Langsung dengan HRIS Yayasan</p>
+      </fieldset>
+      {preview && <div role="region" aria-label={`Pratinjau ${docLabels[preview.kind]}`} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className="text-sm font-bold">{docLabels[preview.kind]}</h3>
+          <button type="button" className={secondary} onClick={() => setPreview(undefined)}>Tutup pratinjau</button>
+        </div>
+        <img alt={`Pratinjau ${docLabels[preview.kind]}`} src={preview.src} className="mx-auto max-h-96 max-w-full rounded-lg object-contain" referrerPolicy="no-referrer" />
+      </div>}
+      {(loadingPreview || processing) && <p role="status" className="text-sm text-slate-600">{processing ? 'Memproses gambar…' : 'Memuat pratinjau…'}</p>}
+      <Feedback alert={alert} />
+      <button type="submit" className={primary} disabled={blocked || !dirty}>{saving ? 'Menyimpan…' : 'Simpan identitas dan dokumen'}</button>
+    </form>}
+  </div>;
+}
+
+function ProfileScreen() {
+  const [privateOpen, setPrivateOpen] = useState(false);
+  const [allowed, setAllowed] = useState(false);
+  const onAccessChanged = useCallback((verified: boolean) => {
+    setAllowed(verified);
+    if (!verified) setPrivateOpen(false);
+  }, []);
+  return <div className="mx-auto max-w-5xl min-w-0 space-y-4 sm:space-y-5">
+    <header className={tile}>
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-800"><Users className="size-5" aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">Profil Keluarga</h1>
+          <p className="mt-1 text-sm text-slate-600">Kelola kontak dan dokumen keluarga untuk akun wali ini.</p>
         </div>
       </div>
-
-      {notification && (
-        <div className={`p-4 mb-6 rounded-xl border flex items-start gap-3 transition-all ${
-          notification.type === 'success' 
-            ? 'bg-emerald-50 border-emerald-200 text-[#065f46]' 
-            : 'bg-red-50 border-red-200 text-red-700'
-        }`}>
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          )}
-          <div className="flex-1">
-            <h4 className="font-bold text-sm mb-0.5">{notification.type === 'success' ? 'Berhasil' : 'Peringatan'}</h4>
-            <p className="text-xs leading-relaxed opacity-90">{notification.message}</p>
-          </div>
-          <button 
-            type="button" 
-            onClick={() => setNotification(null)}
-            className="p-1 hover:bg-black/5 rounded-md transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      <form onSubmit={handleSave} className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              NIK (Nomor Induk Kependudukan)
-            </label>
-            <input 
-              name="nik" 
-              value={formData.nik} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800 placeholder-slate-400" 
-              placeholder="16 digit NIK Wali Santri" 
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Nomor Kartu Keluarga (KK)
-            </label>
-            <input 
-              name="kkNumber" 
-              value={formData.kkNumber} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800 placeholder-slate-400" 
-              placeholder="16 digit No KK" 
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Pekerjaan Utama
-            </label>
-            <input 
-              name="job" 
-              value={formData.job} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800 placeholder-slate-400" 
-              placeholder="Misal: Pegawai Negeri, Wiraswasta, BUMN" 
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Rentang Penghasilan Bulanan
-            </label>
-            <select 
-              name="income" 
-              value={formData.income} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800"
-            >
-              <option value="">-- Pilih Penghasilan --</option>
-              <option value="< 2 Juta">Kurang dari Rp 2.000.000</option>
-              <option value="2 - 5 Juta">Rp 2.000.000 - Rp 5.000.000</option>
-              <option value="5 - 10 Juta">Rp 5.000.000 - Rp 10.000.000</option>
-              <option value="> 10 Juta">Lebih dari Rp 10.000.000</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Kepemilikan Kendaraan
-            </label>
-            <select 
-              name="vehicle" 
-              value={formData.vehicle} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800"
-            >
-              <option value="">-- Pilih Kendaraan --</option>
-              <option value="Tidak Ada">Tidak Ada / Jalan Kaki</option>
-              <option value="Motor">Sepeda Motor</option>
-              <option value="Mobil">Mobil</option>
-              <option value="Motor & Mobil">Sepeda Motor & Mobil</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Status Tempat Tinggal
-            </label>
-            <select 
-              name="homeOwnership" 
-              value={formData.homeOwnership} 
-              onChange={handleChange} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800"
-            >
-              <option value="">-- Pilih Status Rumah --</option>
-              <option value="Milik Sendiri">Milik Sendiri</option>
-              <option value="Sewa / Kontrak">Sewa / Kontrak</option>
-              <option value="Menumpang">Menumpang</option>
-              <option value="Rumah Dinas">Rumah Dinas</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5 md:col-span-2">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-              Alamat Lengkap Rumah
-            </label>
-            <textarea 
-              name="address" 
-              value={formData.address} 
-              onChange={handleChange} 
-              rows={3} 
-              className="w-full text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800 placeholder-slate-400 leading-relaxed" 
-              placeholder="Nama Jalan, No. Rumah, RT/RW, Kelurahan, Kecamatan, Kota/Kabupaten..."
-            ></textarea>
-          </div>
-
-          <div className="space-y-1.5 md:col-span-2 pt-4 border-t border-slate-200">
-            <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider mb-2">
-              Jenis Beasiswa / Jalur Masuk
-            </label>
-            <select 
-              name="scholarshipType" 
-              value={formData.scholarshipType} 
-              onChange={handleChange} 
-              className="w-full md:w-1/2 text-xs font-semibold px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-slate-800"
-            >
-              <option value="">-- Pilih Jenis Beasiswa (Jika Ada) --</option>
-              <option value="Tidak Ada">Tidak Ada (Reguler)</option>
-              <option value="KIP">KIP (Kartu Indonesia Pintar)</option>
-              <option value="KJP">KJP (Kartu Jakarta Pintar)</option>
-              <option value="BSM">BSM (Bantuan Siswa Miskin)</option>
-              <option value="Yatim/Piatu">Jalur Yatim/Piatu</option>
-              <option value="Dhuafa">Jalur Dhuafa</option>
-              <option value="Prestasi">Jalur Prestasi</option>
-            </select>
-          </div>
-
-          <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* KTP Upload */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-                Foto KTP Wali
-              </label>
-              {!formData.ktpUrl ? (
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer min-h-[140px]">
-                  <ImageIcon className="w-6 h-6 text-slate-400 mb-2" />
-                  <span className="text-[10px] text-slate-500 text-center px-2">Klik untuk unggah Foto KTP (Max: 5MB)</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileChange(e, 'ktpUrl')} />
-                </label>
-              ) : (
-                <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 aspect-video flex items-center justify-center">
-                  <img src={formData.ktpUrl} alt="KTP" className="max-h-full max-w-full object-contain" />
-                  <button type="button" onClick={() => removeImage('ktpUrl')} className="absolute top-2 right-2 p-1.5 bg-rose-500 text-white rounded-lg hover:bg-rose-600 transition-colors shadow-sm">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* KK Upload */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-                Foto Kartu Keluarga (KK)
-              </label>
-              {!formData.kkUrl ? (
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer min-h-[140px]">
-                  <ImageIcon className="w-6 h-6 text-slate-400 mb-2" />
-                  <span className="text-[10px] text-slate-500 text-center px-2">Klik untuk unggah Foto KK (Max: 5MB)</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileChange(e, 'kkUrl')} />
-                </label>
-              ) : (
-                <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 aspect-video flex items-center justify-center">
-                  <img src={formData.kkUrl} alt="KK" className="max-h-full max-w-full object-contain" />
-                  <button type="button" onClick={() => removeImage('kkUrl')} className="absolute top-2 right-2 p-1.5 bg-rose-500 text-white rounded-lg hover:bg-rose-600 transition-colors shadow-sm">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Scholarship Upload */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-                Dokumen Beasiswa (KIP/KJP)
-              </label>
-              {!formData.scholarshipDocUrl ? (
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer min-h-[140px]">
-                  <FileText className="w-6 h-6 text-slate-400 mb-2" />
-                  <span className="text-[10px] text-slate-500 text-center px-2">Klik untuk unggah Dokumen (Opsional)</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileChange(e, 'scholarshipDocUrl')} />
-                </label>
-              ) : (
-                <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 aspect-video flex items-center justify-center">
-                  <img src={formData.scholarshipDocUrl} alt="Scholarship" className="max-h-full max-w-full object-contain" />
-                  <button type="button" onClick={() => removeImage('scholarshipDocUrl')} className="absolute top-2 right-2 p-1.5 bg-rose-500 text-white rounded-lg hover:bg-rose-600 transition-colors shadow-sm">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
+    </header>
+    <div className="grid gap-4 sm:gap-5">
+      <ContactSection onAccessChanged={onAccessChanged} />
+      <section aria-labelledby="family-private-title" className={tile}>
+        <div className="mb-4 flex items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700"><LockKeyhole className="size-4" aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h2 id="family-private-title" className="text-base font-bold text-slate-900">Identitas dan dokumen</h2>
+            <p className="mt-1 text-sm text-slate-600">NIK, nomor KK, penghasilan, dan foto dokumen tidak langsung ditampilkan.</p>
           </div>
         </div>
-
-        {/* Security / MDM Assurance Card */}
-        <div className="bg-gradient-to-r from-emerald-50 to-teal-50/60 p-4 rounded-2xl border border-emerald-200/80 flex items-start gap-3.5">
-          <div className="p-2 bg-emerald-100 rounded-xl text-emerald-800 shrink-0 mt-0.5">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-emerald-900">Jaminan Keamanan & Integrasi MDM</h4>
-            <p className="text-xs text-emerald-800 font-medium leading-relaxed mt-0.5">
-              Data keluarga Anda disimpan dengan enkripsi dan disinkronkan secara real-time ke Pusat Data Induk (HRIS Admin) Yayasan Baitul Qur'an Al-Ikhwan. Anda tidak perlu mengulang pengisian data fisik.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button 
-            type="submit" 
-            disabled={saving} 
-            className="bg-[#065f46] hover:bg-[#047857] active:scale-95 text-white px-6 py-3 rounded-xl text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-50 shadow-md cursor-pointer"
-          >
-            <Save className="w-4 h-4 text-amber-300" />
-            {saving ? 'Menyimpan Perubahan...' : 'Simpan Data Keluarga'}
-          </button>
-        </div>
-      </form>
+        {privateOpen ? <PrivateSection onClose={() => setPrivateOpen(false)} /> : <button type="button" className={secondary} disabled={!allowed}
+          onClick={() => setPrivateOpen(true)}>Buka data sensitif</button>}
+      </section>
     </div>
-  );
-};
+    <aside className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+      <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-800" aria-hidden="true" />
+      <p>Profil hanya untuk wali terkait dan admin berwenang. Keluar dari Portal setelah menggunakan perangkat bersama.</p>
+    </aside>
+  </div>;
+}
+
+export function FamilyProfile({ userId }: { userId: string }) {
+  return <ProfileScreen key={userId} />;
+}

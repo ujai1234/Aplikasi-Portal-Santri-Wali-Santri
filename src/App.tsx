@@ -657,7 +657,7 @@ function Dashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 animate-fade-up">
-        <section aria-labelledby="student-dashboard-title" className="mb-5 grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-6 md:grid-cols-[minmax(0,1fr),minmax(13rem,18rem)] md:items-center">
+        {activeTab === 'HOME' && <section aria-labelledby="student-dashboard-title" className="mb-5 grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-6 md:grid-cols-[minmax(0,1fr),minmax(13rem,18rem)] md:items-center">
           <div className="flex min-w-0 items-start gap-3">
             <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-800">
               <User className="size-5" aria-hidden="true" />
@@ -685,7 +685,7 @@ function Dashboard() {
               </select>
             </div>
           )}
-        </section>
+        </section>}
 
         {/* Dynamic View Tab */}
         {activeTab === 'HOME' ? (
