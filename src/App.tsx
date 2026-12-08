@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { 
   User, RefreshCw, 
   CheckCircle2, Clock,
@@ -790,6 +790,13 @@ function CommunicationBookWidget({ studentId }: { studentId: string }) {
 
 function Dashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [showApproval, setShowApproval] = useState(location.state?.guardianApproved === true);
+  useEffect(() => {
+    if (location.state?.guardianApproved === true) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
   const { data: session, isPending, error: sessionError } = authClient.useSession();
   const guardian = useGuardianStudents(session?.user.id);
   const [activeTab, setActiveTab] = useState<'HOME' | 'PROFILE'>('HOME');
@@ -814,6 +821,17 @@ function Dashboard() {
   return (
     <div className="min-h-screen bg-slate-50">
       <SessionTimeoutManager userId={user.id} onLogout={logout} />
+      {showApproval && (
+        <aside className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 max-w-md rounded-xl border border-emerald-200 bg-white p-4 shadow-lg flex items-start gap-3">
+          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-700" />
+          <p role="status" className="flex-1 text-sm text-slate-800">
+            <strong>Akses santri disetujui TU.</strong> Data santri sudah bisa dibuka.
+          </p>
+          <button type="button" onClick={() => setShowApproval(false)} className="text-xs font-semibold text-emerald-800 underline">
+            Tutup
+          </button>
+        </aside>
+      )}
       {/* Top Navbar */}
       <nav className="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-soft">
         <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
@@ -956,16 +974,20 @@ function LinkStudent() {
   const navigate = useNavigate();
   const [nis, setNis] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [requestedBy, setRequestedBy] = useState<string>();
   const [error, setError] = useState('');
   const { data: session, isPending, error: sessionError } = authClient.useSession();
-  const guardian = useGuardianStudents(session?.user.id);
+  const userId = session?.user.id;
+  const sent = Boolean(userId && requestedBy === userId);
+  const guardian = useGuardianStudents(userId, { watchApproval: true, justRequested: sent });
 
   if (sessionError) return <PortalScreen message="Sesi tidak dapat diperiksa." retry={() => window.location.reload()} />;
   if (isPending || guardian.loading) return <PortalScreen message="Memuat akun wali…" />;
   if (!session?.user || guardian.error?.status === 401) return <Navigate to="/login" replace />;
   if (guardian.error) return <PortalScreen message="Data santri gagal dimuat." retry={guardian.refresh} />;
-  if (guardian.students.length) return <Navigate to="/dashboard" replace />;
+  if (guardian.students.length) return (
+    <Navigate to="/dashboard" replace state={sent || guardian.observedPending ? { guardianApproved: true } : undefined} />
+  );
 
   const handleLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -975,7 +997,7 @@ function LinkStudent() {
       await apiJson('/api/portal/link-student', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nis }),
       });
-      setSent(true);
+      setRequestedBy(userId);
     } catch (err: any) {
       setError(err.status === 401 ? 'Sesi berakhir. Silakan masuk kembali.' : 'Permintaan gagal dikirim. Periksa NIS dan coba lagi.');
     } finally {
@@ -1004,7 +1026,7 @@ function LinkStudent() {
 
         <div className="bg-white/95 backdrop-blur-xl py-8 px-6 shadow-islamic rounded-3xl border border-slate-200/80 border-t-4 border-t-emerald-600">
           {(sent || guardian.pending) && <div className="mb-4 p-3 rounded-xl bg-amber-50 text-sm text-amber-900" role="status">
-            Menunggu verifikasi TU. Hubungi TU menggunakan email akun ini, lalu periksa kembali.
+            Menunggu verifikasi TU. Jika akses disetujui, dashboard akan terbuka otomatis selama halaman ini terbuka.
             <button type="button" className="block mt-2 underline font-bold" onClick={guardian.refresh}>Periksa status</button>
           </div>}
           {error && <p className="mb-3 text-sm text-rose-700" role="alert">{error}</p>}
