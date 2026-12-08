@@ -41,6 +41,15 @@ function Login() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [portalGoogleEnabled, setPortalGoogleEnabled] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    apiJson<{ google?: boolean }>('/api/portal-auth/options', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setPortalGoogleEnabled(result.google === true); })
+      .catch(() => { /* Email login remains available. */ });
+    return () => controller.abort();
+  }, []);
+
 
   const { data: session, isPending: sessionPending, error: sessionError, refetch } = authClient.useSession();
   const [error, setError] = useState('');
@@ -241,7 +250,7 @@ function Login() {
             </button>
           </form>
 
-          {authView === 'LOGIN' && (
+          {authView === 'LOGIN' && portalGoogleEnabled && (
             <>
               <div className="mt-5 mb-5 flex items-center gap-3">
                 <div className="flex-1 h-px bg-slate-200"></div>
