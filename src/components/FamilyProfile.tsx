@@ -17,6 +17,7 @@ type Details = {
 };
 const docLabels = { ktp: 'Foto KTP wali', kk: 'Foto Kartu Keluarga', beasiswa: 'Bukti beasiswa' } as const;
 type DocKind = keyof typeof docLabels;
+const isDocumentIntakePaused = (kind: DocKind) => kind === 'ktp' || kind === 'kk';
 type DocPatch = Partial<Record<DocKind, string | null>>;
 type PrivateData = Details & { documents: Record<DocKind, boolean> };
 type Alert = { error?: boolean; text: string };
@@ -198,7 +199,7 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   });
 
   async function selectFile(kind: DocKind, file?: File) {
-    if (!file || blocked) return;
+    if (!file || blocked || isDocumentIntakePaused(kind)) return;
     setPreview(undefined);
     setAlert(null);
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
@@ -322,19 +323,23 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
       <fieldset disabled={blocked} className="min-w-0 border-t border-slate-200 pt-4">
         <legend className="sr-only">Dokumen pendukung</legend>
         <h3 className="text-sm font-bold text-slate-900">Dokumen pendukung</h3>
-        <p className="mt-1 text-xs text-slate-600">Unggah hanya bila diminta TU. Format JPG, PNG, atau WebP, maksimal 5 MB.</p>
+        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Unggah atau ganti foto KTP dan Kartu Keluarga dijeda. Jangan kirim dokumen ini lewat chat atau email.
+        </p>
+        <p className="mt-2 text-xs text-slate-600">Bukti beasiswa tetap bisa diunggah jika diminta TU (JPG, PNG, atau WebP, maksimal 5 MB).</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {(Object.keys(docLabels) as DocKind[]).map(kind => {
             const value = docPatch[kind];
             const exists = value === undefined ? storedDocs[kind] : value !== null;
             const Icon = exists ? FileCheck : FileText;
+            const intakePaused = isDocumentIntakePaused(kind);
             return <div key={kind} className="min-w-0 rounded-xl border border-slate-200 p-3">
               <div className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-emerald-800" aria-hidden="true" />
                 <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-900">{docLabels[kind]}</p>
                   <p className="text-xs text-slate-600">{value === null ? 'Akan dihapus saat disimpan' : value ? 'Siap disimpan' : exists ? 'Tersimpan' : 'Belum diunggah'}</p></div>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <label className={`${secondary} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700`}>
+                {!intakePaused && <label className={`${secondary} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700`}>
                   <span>{exists ? 'Ganti' : 'Unggah'}</span>
                   <input type="file" aria-label={`${exists ? 'Ganti' : 'Unggah'} ${docLabels[kind]}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     accept="image/jpeg,image/png,image/webp" onChange={event => {
@@ -342,7 +347,7 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
                       event.target.value = '';
                       void selectFile(kind, file);
                     }} />
-                </label>
+                </label>}
                 {exists && <button type="button" aria-label={`Lihat ${docLabels[kind]}`} className={secondary} onClick={() => void openPreview(kind)}>Lihat</button>}
                 {exists && <button type="button" aria-label={`Hapus ${docLabels[kind]}`} className={secondary} onClick={() => {
                   setPreview(undefined);
