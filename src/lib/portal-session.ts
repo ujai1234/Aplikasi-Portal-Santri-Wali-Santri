@@ -7,8 +7,12 @@ export class PortalApiError extends Error {
   constructor(status: number) { super('Data tidak dapat dimuat.'); this.status = status; }
 }
 
+export function portalFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(API_URL + path, { ...init, credentials: 'include', cache: 'no-store', referrerPolicy: 'no-referrer' });
+}
+
 export async function apiJson<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(API_URL + path, { ...init, credentials: 'include', cache: 'no-store' });
+  const response = await portalFetch(path, init);
   if (!response.ok) throw new PortalApiError(response.status);
   return response.json();
 }
