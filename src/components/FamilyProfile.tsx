@@ -161,6 +161,18 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   const [alert, setAlert] = useState<Alert | null>(null);
   const pending = usePendingRequests();
   const inView = useRef(true);
+  const previewRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const hidePreview = () => {
+      if (!document.hidden) return;
+      previewRequest.current?.abort();
+      previewRequest.current = null;
+      setLoadingPreview(false);
+      setPreview(undefined);
+    };
+    document.addEventListener('visibilitychange', hidePreview);
+    return () => document.removeEventListener('visibilitychange', hidePreview);
+  }, []);
   useEffect(() => {
     inView.current = true;
     const request = new AbortController();
@@ -206,24 +218,41 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   }
 
   async function openPreview(kind: DocKind) {
+    if (document.hidden) return;
+    previewRequest.current?.abort();
+    previewRequest.current = null;
     setPreview(undefined);
     setAlert(null);
     const local = docPatch[kind];
-    if (local) return setPreview({ kind, src: local });
+    if (local) {
+      setLoadingPreview(false);
+      return setPreview({ kind, src: local });
+    }
     setLoadingPreview(true);
     const request = new AbortController();
+    previewRequest.current = request;
     pending.current.add(request);
     try {
       const { data } = await apiJson<{ data: string }>(path + '/documents/' + kind, { signal: request.signal });
       if (request.signal.aborted) return;
       // Never load a URL or active (SVG/HTML) payload in place of a private photo.
       if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error();
-      setPreview({ kind, src: data });
+      if (!document.hidden) setPreview({ kind, src: data });
     } catch (error) {
-      if (!request.signal.aborted) setAlert({ error: true, text: profileError(error, 'Pratinjau tidak tersedia. Hubungi TU bila perlu.') });
+      if (request.signal.aborted) return;
+      if (error instanceof PortalApiError && [401, 403].includes(error.status)) {
+        setDraft(undefined);
+        setOriginal(undefined);
+        setDocPatch({});
+        setStoredDocs({ ktp: false, kk: false, beasiswa: false });
+        setLoadError(profileError(error, 'Profil tidak dapat diakses.'));
+      } else setAlert({ error: true, text: profileError(error, 'Pratinjau tidak tersedia. Hubungi TU bila perlu.') });
     } finally {
       pending.current.delete(request);
-      if (!request.signal.aborted) setLoadingPreview(false);
+      if (previewRequest.current === request) {
+        previewRequest.current = null;
+        if (!request.signal.aborted) setLoadingPreview(false);
+      }
     }
   }
 
@@ -345,6 +374,18 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
 function ProfileScreen() {
   const [privateOpen, setPrivateOpen] = useState(false);
   const [allowed, setAllowed] = useState(false);
+  const [contactVersion, setContactVersion] = useState(0);
+  useEffect(() => {
+    // Do not trust a DOM restored by the browser's back/forward cache.
+    const checkRestoredProfile = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setAllowed(false);
+      setPrivateOpen(false);
+      setContactVersion(version => version + 1);
+    };
+    window.addEventListener('pageshow', checkRestoredProfile);
+    return () => window.removeEventListener('pageshow', checkRestoredProfile);
+  }, []);
   const onAccessChanged = useCallback((verified: boolean) => {
     setAllowed(verified);
     if (!verified) setPrivateOpen(false);
@@ -360,7 +401,7 @@ function ProfileScreen() {
       </div>
     </header>
     <div className="grid gap-4 sm:gap-5">
-      <ContactSection onAccessChanged={onAccessChanged} />
+      <ContactSection key={contactVersion} onAccessChanged={onAccessChanged} />
       <section aria-labelledby="family-private-title" className={tile}>
         <div className="mb-4 flex items-start gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700"><LockKeyhole className="size-4" aria-hidden="true" /></span>
