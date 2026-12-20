@@ -13,12 +13,11 @@ import { GuardianAttendance } from './components/GuardianAttendance';
 import { GuardianMiniReport } from './components/GuardianMiniReport';
 import { GuardianContactBook } from './components/GuardianContactBook';
 import { authClient } from './lib/auth-client';
-import { apiJson, useGuardianStudents, clearLegacyStorage, endPortalSession } from './lib/portal-session';
+import { apiJson, portalFetch, useGuardianStudents, clearLegacyStorage, endPortalSession } from './lib/portal-session';
 
 
 // API URL: configured via VITE_API_URL env var at build time
 // In production: set VITE_API_URL=https://hris.baitulquranalikhwan.cloud
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 
 function schoolYear(now = new Date()) {
@@ -301,7 +300,7 @@ function FinanceWidget({ studentId }: { studentId: string }) {
   const fetchPayments = async () => {
     setFetchStatus(null);
     try {
-      const res = await fetch(`${API_URL}/api/payments`, { credentials: 'include' });
+      const res = await portalFetch('/api/payments');
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();
@@ -330,9 +329,8 @@ function FinanceWidget({ studentId }: { studentId: string }) {
         reader.onloadend = async () => {
           try {
             const base64String = reader.result;
-            const res = await fetch(`${API_URL}/api/students/${studentId}/payments/${payId}/upload`, {
+            const res = await portalFetch(`/api/students/${studentId}/payments/${payId}/upload`, {
               method: 'POST',
-              credentials: 'include',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ receiptUrl: base64String })
             });
@@ -414,9 +412,8 @@ function FinanceWidget({ studentId }: { studentId: string }) {
                   <button 
                     onClick={async () => {
                       try {
-                        const res = await fetch(`${API_URL}/api/students/${studentId}/payments/${pay.id}/upload`, {
+                        const res = await portalFetch(`/api/students/${studentId}/payments/${pay.id}/upload`, {
                           method: 'POST',
-                          credentials: 'include',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ receiptUrl: 'BAYAR_CASH' })
                         });
@@ -453,13 +450,12 @@ function ParentFeedbackWidget({ studentId }: { studentId: string }) {
 
   const fetchFeedbacks = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/parents/feedbacks/me`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setFeedbacks(data.data || []);
-      }
-    } catch (e) {
-      console.error(e);
+      const res = await portalFetch('/api/parents/feedbacks/me');
+      if (!res.ok) throw new Error('Masukan belum bisa dimuat.');
+      const data = await res.json();
+      setFeedbacks(data.data || []);
+    } catch {
+      setFeedbacks([]);
     }
   };
 
@@ -475,9 +471,8 @@ function ParentFeedbackWidget({ studentId }: { studentId: string }) {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_URL}/api/parent-feedbacks`, {
+      const res = await portalFetch('/api/parent-feedbacks', {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ studentId, category, message })
       });
