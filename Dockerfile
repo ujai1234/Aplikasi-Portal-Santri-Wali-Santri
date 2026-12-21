@@ -12,7 +12,7 @@ RUN npm ci --legacy-peer-deps --include=dev
 COPY . .
 
 # Build args for API URL (must be set at build time for Vite)
-ARG VITE_API_URL=https://hris.baitulquranalikhwan.cloud
+ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 
 # Build static assets

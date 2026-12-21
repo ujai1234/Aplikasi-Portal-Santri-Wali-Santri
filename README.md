@@ -30,3 +30,7 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Portal build
+
+Set VITE_API_URL as a build-time variable in Coolify to an explicit HRIS HTTPS origin (without /api). Staging must point to staging HRIS. Never put secrets in VITE_ variables. Local npm run dev may still use localhost.
