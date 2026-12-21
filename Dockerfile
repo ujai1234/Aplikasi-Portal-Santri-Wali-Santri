@@ -37,7 +37,7 @@ RUN printf 'server {\n\
         add_header X-Content-Type-Options "nosniff" always;\n\
         add_header X-Frame-Options "DENY" always;\n\
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;\n\
-        add_header Content-Security-Policy "frame-ancestors none; base-uri self; object-src none" always;\n\
+        add_header Content-Security-Policy "frame-ancestors \047none\047; base-uri \047self\047; object-src \047none\047" always;\n\
         try_files $uri $uri/ /index.html;\n\
     }\n\
 \n\
