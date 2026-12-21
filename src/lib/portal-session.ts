@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authClient } from './auth-client';
+import { setPortalLogoutPending } from './portal-privacy';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 export class PortalApiError extends Error {
@@ -25,12 +26,15 @@ export function clearLegacyStorage() {
 }
 
 export async function endPortalSession() {
+  setPortalLogoutPending(true);
   clearLegacyStorage();
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 6000);
   try {
     const result = await authClient.signOut({ fetchOptions: { signal: timeout.signal } });
-    return !result.error;
+    if (result.error) return false;
+    setPortalLogoutPending(false);
+    return true;
   } catch {
     return false;
   } finally {

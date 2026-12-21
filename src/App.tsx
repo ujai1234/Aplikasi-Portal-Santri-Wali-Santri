@@ -13,6 +13,7 @@ import { GuardianAttendance } from './components/GuardianAttendance';
 import { GuardianMiniReport } from './components/GuardianMiniReport';
 import { GuardianContactBook } from './components/GuardianContactBook';
 import { authClient } from './lib/auth-client';
+import { isPortalLogoutPending } from './lib/portal-privacy';
 import { apiJson, portalFetch, useGuardianStudents, clearLegacyStorage, endPortalSession } from './lib/portal-session';
 
 
@@ -44,6 +45,7 @@ function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [portalGoogleEnabled, setPortalGoogleEnabled] = useState(false);
+  const logoutPending = isPortalLogoutPending() || new URLSearchParams(window.location.search).has('logout_pending');
   useEffect(() => {
     const controller = new AbortController();
     apiJson<{ google?: boolean }>('/api/portal-auth/options', { signal: controller.signal })
@@ -63,16 +65,16 @@ function Login() {
       setError('Login dengan Google gagal. Coba lagi atau gunakan email.');
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-    if (params.has('logout_pending')) setError('Keluar belum terkonfirmasi. Sambungkan internet lalu coba lagi.');
   }, []);
   useEffect(() => {
-    if (!sessionPending && session?.user && !new URLSearchParams(window.location.search).has('logout_pending')) {
+    if (!sessionPending && !sessionError && session?.user && !logoutPending) {
       navigate('/dashboard', { replace: true });
     }
-  }, [session, sessionPending, navigate]);
+  }, [session, sessionPending, sessionError, logoutPending, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (logoutPending || isPortalLogoutPending()) return;
     setIsLoading(true);
     setError('');
     try {
@@ -88,6 +90,7 @@ function Login() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (logoutPending || isPortalLogoutPending()) return;
     setError('');
     if (password !== confirmPassword) return setError('Konfirmasi kata sandi tidak cocok.');
     if (password.length < 10) return setError('Gunakan minimal 10 karakter untuk kata sandi baru.');
@@ -108,6 +111,7 @@ function Login() {
   };
 
   const handleGoogleLogin = async () => {
+    if (logoutPending || isPortalLogoutPending()) return;
     setIsGoogleLoading(true);
     try {
       setError('');
@@ -166,13 +170,15 @@ function Login() {
           </div>
 
           {(error || sessionError) && <p role="alert" className="my-3 text-sm text-rose-700">{error || 'Sesi belum dapat diperiksa. Coba lagi.'}</p>}
-          {new URLSearchParams(window.location.search).has('logout_pending') && (
-            <button className="mb-3 underline text-sm" onClick={async () => {
+          {logoutPending && <div className="space-y-2">
+            <p role="status" className="text-sm">Keluar belum terkonfirmasi. Sambungkan internet lalu coba lagi.</p>
+            <button type="button" className="mb-3 underline text-sm" disabled={isLoading} onClick={async () => {
+              setIsLoading(true);
               if (await endPortalSession()) window.location.replace('/login');
-              else setError('Keluar belum terkonfirmasi. Coba lagi.');
+              else { setError('Keluar belum terkonfirmasi. Coba lagi.'); setIsLoading(false); }
             }}>Coba keluar lagi</button>
-          )}
-          <form className="space-y-5" onSubmit={authView === 'LOGIN' ? handleLogin : handleRegister}>
+          </div>}
+          {!logoutPending && <><form className="space-y-5" onSubmit={authView === 'LOGIN' ? handleLogin : handleRegister}>
             {authView === 'REGISTER' && (
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
@@ -284,7 +290,7 @@ function Login() {
                 )}
               </button>
             </>
-          )}
+          )}</>}
 
         </div>
       </div>
@@ -743,10 +749,17 @@ function LinkStudent() {
   const [nis, setNis] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [error, setError] = useState('');
   const { data: session, isPending, error: sessionError } = authClient.useSession();
   const guardian = useGuardianStudents(session?.user.id);
 
+  const logout = async () => {
+    setLocked(true);
+    const done = await endPortalSession();
+    navigate(done ? '/login' : '/login?logout_pending=1', { replace: true });
+  };
+  if (locked) return <PortalScreen message="Sedang keluar…" />;
   if (sessionError) return <PortalScreen message="Sesi tidak dapat diperiksa." retry={() => window.location.reload()} />;
   if (isPending || guardian.loading) return <PortalScreen message="Memuat akun wali…" />;
   if (!session?.user || guardian.error?.status === 401) return <Navigate to="/login" replace />;
@@ -771,6 +784,7 @@ function LinkStudent() {
 
   return (
     <div className="min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+      <SessionTimeoutManager userId={session.user.id} onLogout={logout} />
       {/* Decorative background glows */}
       <div className="absolute top-[-10%] left-[-10%] w-[45%] h-[45%] bg-emerald-600/15 blur-[120px] rounded-full pointer-events-none"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[45%] h-[45%] bg-amber-500/15 blur-[120px] rounded-full pointer-events-none"></div>
@@ -820,14 +834,15 @@ function LinkStudent() {
               )}
             </button>
           </form>
-          <button type="button" className="mt-4 text-sm underline" onClick={async () => {
-            const done = await endPortalSession();
-            navigate(done ? '/login' : '/login?logout_pending=1', {replace:true});
-          }}>Keluar dari akun</button>
+          <button type="button" className="mt-4 text-sm underline" onClick={logout}>Keluar dari akun</button>
         </div>
       </div>
     </div>
   );
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  return isPortalLogoutPending() ? <Navigate to="/login?logout_pending=1" replace /> : children;
 }
 
 export default function App() {
@@ -835,8 +850,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/link-student" element={<LinkStudent />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/link-student" element={<ProtectedRoute><LinkStudent /></ProtectedRoute>} />
+        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>

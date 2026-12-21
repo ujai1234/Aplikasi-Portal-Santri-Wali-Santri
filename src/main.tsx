@@ -2,8 +2,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { protectPortalHistory } from './lib/portal-privacy'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!
+protectPortalHistory(root)
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,
