@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { 
   User, RefreshCw, 
-  CheckCircle2, Clock,
-  ChevronRight, LogOut, UploadCloud, Check
+  CheckCircle2,
+  ChevronRight, LogOut
 } from 'lucide-react';
 import { FamilyProfile } from './components/FamilyProfile';
+import { FinanceWidget } from './components/FinanceWidget';
 import { BrandLogo } from './components/BrandLogo';
 import { SessionTimeoutManager } from './components/SessionTimeoutManager';
 import { TahfidzOverview } from './components/TahfidzOverview';
@@ -298,156 +299,6 @@ function Login() {
   );
 }
 
-function FinanceWidget({ studentId }: { studentId: string }) {
-  const [payments, setPayments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fetchStatus, setFetchStatus] = useState<number | null>(null);
-
-  const fetchPayments = async () => {
-    setFetchStatus(null);
-    try {
-      const res = await portalFetch('/api/payments');
-      if (!res.ok) throw new Error(String(res.status));
-      {
-        const data = await res.json();
-        const studentPayments = (data.data || []).filter((p: any) => p.studentId === studentId);
-        setPayments(studentPayments);
-      }
-    } catch (err) {
-      setFetchStatus(Number((err as Error).message) || 503);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchPayments();
-  }, [studentId]);
-
-  const handleUploadClick = (payId: string) => {
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = 'image/*';
-    fileInput.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-          try {
-            const base64String = reader.result;
-            const res = await portalFetch(`/api/students/${studentId}/payments/${payId}/upload`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ receiptUrl: base64String })
-            });
-            if (res.ok) {
-              alert(`Bukti transfer ${file.name} berhasil diunggah.`);
-              fetchPayments();
-            } else {
-              alert('Gagal mengunggah bukti');
-            }
-          } catch (error) {
-            alert('Kesalahan jaringan');
-          }
-        };
-        reader.readAsDataURL(file);
-      }
-    };
-    fileInput.click();
-  };
-
-  if (loading) {
-    return (
-      <div className="bqa-card p-6 text-center">
-        <RefreshCw className="animate-spin w-6 h-6 mx-auto text-emerald-600 mb-2" />
-        <p className="text-xs text-slate-500">Memuat data keuangan...</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bqa-card p-6">
-      <div className="mb-5 pb-3 border-b border-slate-100">
-        <h3 className="text-base font-bold text-slate-900 tracking-tight">Informasi Keuangan</h3>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">Tagihan SPP & Syahriah Bulanan</p>
-      </div>
-
-      {fetchStatus !== null ? (
-        <div role="alert" className="p-4 rounded-xl bg-amber-50 text-sm text-amber-900">
-          {fetchStatus === 401 ? 'Sesi berakhir. Masuk kembali untuk melihat tagihan.' : 'Tagihan gagal dimuat. Coba lagi.'}
-          {fetchStatus === 401
-            ? <a href="/login" className="ml-2 underline">Ke halaman masuk</a>
-            : <button onClick={fetchPayments} className="ml-2 underline">Muat ulang</button>}
-        </div>
-      ) : payments.length === 0 ? (
-        <div className="text-center py-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-          <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-60" />
-          <p className="text-xs text-slate-500 italic">Belum ada tagihan tercatat.</p>
-        </div>
-      ) : (
-        <div className="space-y-0">
-          {payments.map((pay) => (
-            <div key={pay.id} className="py-3.5 border-b border-slate-100 last:border-0 flex flex-col gap-1.5">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">SPP Periode {pay.billingMonth}</p>
-                  <p className="text-xs font-medium text-slate-500 mt-0.5">
-                    Rp {pay.amount.toLocaleString('id-ID')}
-                  </p>
-                </div>
-                <div>
-                  {pay.status === 'LUNAS' ? (
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider flex items-center gap-1"><Check className="w-3 h-3" /> LUNAS</span>
-                  ) : pay.status === 'MENUNGGU_VERIFIKASI' ? (
-                    <span className="text-[10px] font-bold text-amber-500 uppercase tracking-wider flex items-center gap-1"><Clock className="w-3 h-3 animate-spin" /> PROSES</span>
-                  ) : (
-                    <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">BELUM BAYAR</span>
-                  )}
-                </div>
-              </div>
-
-              {pay.status !== 'LUNAS' && pay.status !== 'MENUNGGU_VERIFIKASI' && (
-                <div className="flex items-center gap-4 mt-2">
-                  <button 
-                    onClick={() => handleUploadClick(pay.id)}
-                    className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" /> Transfer Bank
-                  </button>
-                  <span className="text-slate-200 text-xs">|</span>
-                  <button 
-                    onClick={async () => {
-                      try {
-                        const res = await portalFetch(`/api/students/${studentId}/payments/${pay.id}/upload`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ receiptUrl: 'BAYAR_CASH' })
-                        });
-                        if (res.ok) {
-                          alert('Pengajuan pembayaran tunai diterima. TU masih harus memverifikasi.');
-                          fetchPayments();
-                        } else {
-                          const err = await res.json().catch(() => ({}));
-                          alert(err.error || 'Gagal mengkonfirmasi pembayaran.');
-                        }
-                      } catch (e) {
-                        alert('Kesalahan jaringan');
-                      }
-                    }}
-                    className="text-[11px] font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Tunai di TU
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ParentFeedbackWidget({ studentId }: { studentId: string }) {
   const [category, setCategory] = useState('SARAN');
   const [message, setMessage] = useState('');
@@ -567,7 +418,7 @@ function Dashboard() {
   const { data: session, isPending, error: sessionError } = authClient.useSession();
   const guardian = useGuardianStudents(session?.user.id);
   const [activeTab, setActiveTab] = useState<'HOME' | 'PROFILE'>('HOME');
-  const [activeStudentIndex, setActiveStudentIndex] = useState(0);
+  const [activeStudentId, setActiveStudentId] = useState<string>();
   const [locked, setLocked] = useState(false);
 
   const logout = async () => {
@@ -583,7 +434,7 @@ function Dashboard() {
   if (!guardian.students.length) return <Navigate to="/link-student" replace />;
   const user = session.user;
   const studentsList = guardian.students;
-  const activeStudent = studentsList[activeStudentIndex] || studentsList[0];
+  const activeStudent = studentsList.find(student => student.id === activeStudentId) ?? studentsList[0];
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -678,11 +529,11 @@ function Dashboard() {
               <label htmlFor="portal-student-selector" className="mb-1 block text-xs font-semibold text-slate-700">Pilih santri</label>
               <select
                 id="portal-student-selector"
-                value={activeStudentIndex < studentsList.length ? activeStudentIndex : 0}
-                onChange={(e) => setActiveStudentIndex(Number(e.target.value))}
+                value={activeStudent.id}
+                onChange={(e) => setActiveStudentId(e.target.value)}
                 className="block min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"
               >
-                {studentsList.map((student, index) => <option key={student.id} value={index}>{student.name}</option>)}
+                {studentsList.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}
               </select>
             </div>
           )}
@@ -690,7 +541,7 @@ function Dashboard() {
 
         {/* Dynamic View Tab */}
         {activeTab === 'HOME' ? (
-          <div key={activeStudent.id} className="min-w-0 space-y-5">
+          <div key={JSON.stringify([user.id, activeStudent.id])} className="min-w-0 space-y-5">
             <nav aria-label="Bagian ringkasan santri" className="flex flex-wrap gap-2">
               {[
                 ['kehadiran', 'Kehadiran'], ['rapor-mini', 'Rapor Mini'],
