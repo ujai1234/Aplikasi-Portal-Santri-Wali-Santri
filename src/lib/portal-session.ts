@@ -9,7 +9,7 @@ export class PortalApiError extends Error {
 }
 
 export function portalFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(API_URL + path, { ...init, credentials: 'include', cache: 'no-store', referrerPolicy: 'no-referrer' });
+  return fetch(API_URL + path, { ...init, credentials: 'include', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' });
 }
 
 export async function apiJson<T = any>(path: string, init: RequestInit = {}): Promise<T> {

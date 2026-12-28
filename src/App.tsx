@@ -57,13 +57,13 @@ function Login() {
 
 
   const { data: session, isPending: sessionPending, error: sessionError, refetch } = authClient.useSession();
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => new URLSearchParams(location.search).has('error')
+    ? 'Login dengan Google gagal. Coba lagi atau gunakan email.' : '');
 
   useEffect(() => {
     clearLegacyStorage();
     const params = new URLSearchParams(window.location.search);
     if (params.has('error')) {
-      setError('Login dengan Google gagal. Coba lagi atau gunakan email.');
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, []);
@@ -130,7 +130,7 @@ function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="portal-entry min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Decorative background glows */}
       <div className="absolute top-[-10%] left-[-10%] w-[45%] h-[45%] bg-emerald-600/15 blur-[120px] rounded-full pointer-events-none"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[45%] h-[45%] bg-amber-500/15 blur-[120px] rounded-full pointer-events-none"></div>
@@ -303,22 +303,20 @@ function ParentFeedbackWidget({ studentId }: { studentId: string }) {
   const [category, setCategory] = useState('SARAN');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [feedbacks, setFeedbacks] = useState<any[]>([]);
-
-  const fetchFeedbacks = async () => {
-    try {
-      const res = await portalFetch('/api/parents/feedbacks/me');
-      if (!res.ok) throw new Error('Masukan belum bisa dimuat.');
-      const data = await res.json();
-      setFeedbacks(data.data || []);
-    } catch {
-      setFeedbacks([]);
-    }
-  };
+  const [feedbacks, setFeedbacks] = useState<Array<{
+    id: string; category: string; createdAt: string; message: string; adminResponse?: string;
+  }>>([]);
+  const [revision, refresh] = useState(0);
 
   useEffect(() => {
-    fetchFeedbacks();
-  }, []);
+    const controller = new AbortController();
+    apiJson<{ data: typeof feedbacks }>('/api/parents/feedbacks/me', {signal: controller.signal})
+      .then(({ data }) => {
+        if (!controller.signal.aborted && Array.isArray(data)) setFeedbacks(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFeedbacks([]); });
+    return () => controller.abort();
+  }, [revision]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -336,12 +334,11 @@ function ParentFeedbackWidget({ studentId }: { studentId: string }) {
       if (res.ok) {
         alert('Masukan Anda telah berhasil terkirim.');
         setMessage('');
-        fetchFeedbacks();
+        refresh(n => n + 1);
       } else {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Gagal mengirim masukan.');
+        alert('Gagal mengirim masukan.');
       }
-    } catch (e) {
+    } catch {
       alert('Terjadi kesalahan jaringan.');
     } finally {
       setSubmitting(false);
@@ -417,6 +414,8 @@ function Dashboard() {
   const navigate = useNavigate();
   const { data: session, isPending, error: sessionError } = authClient.useSession();
   const guardian = useGuardianStudents(session?.user.id);
+  const [feedbackOpened, openFeedback] = useState(false);
+  const [section, setSection] = useState("ringkasan");
   const [activeTab, setActiveTab] = useState<'HOME' | 'PROFILE'>('HOME');
   const [activeStudentId, setActiveStudentId] = useState<string>();
   const [locked, setLocked] = useState(false);
@@ -437,7 +436,7 @@ function Dashboard() {
   const activeStudent = studentsList.find(student => student.id === activeStudentId) ?? studentsList[0];
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="portal min-h-screen bg-slate-50">
       <SessionTimeoutManager userId={user.id} onLogout={logout} />
       {/* Top Navbar */}
       <nav className="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-soft">
@@ -518,7 +517,7 @@ function Dashboard() {
               <p className="text-xs font-semibold text-emerald-800">Ringkasan santri · Tahun ajaran {schoolYear()}</p>
               <h1 id="student-dashboard-title" className="mt-0.5 break-words font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{activeStudent.name}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
-                {activeStudent.nis && <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1">NIS {activeStudent.nis}</span>}
+                {activeStudent.nis && <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1">NIS •••{String(activeStudent.nis).slice(-3)}</span>}
                 {activeStudent.className && <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1">Kelas {activeStudent.className}</span>}
                 {activeStudent.status && <span className="max-w-full break-words rounded-md border border-slate-200 px-2 py-1">{activeStudent.status}</span>}
               </div>
@@ -530,7 +529,7 @@ function Dashboard() {
               <select
                 id="portal-student-selector"
                 value={activeStudent.id}
-                onChange={(e) => setActiveStudentId(e.target.value)}
+                onChange={(e) => { setActiveStudentId(e.target.value); openFeedback(section === "masukan"); }}
                 className="block min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"
               >
                 {studentsList.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}
@@ -542,42 +541,28 @@ function Dashboard() {
         {/* Dynamic View Tab */}
         {activeTab === 'HOME' ? (
           <div key={JSON.stringify([user.id, activeStudent.id])} className="min-w-0 space-y-5">
-            <nav aria-label="Bagian ringkasan santri" className="flex flex-wrap gap-2">
+            <nav aria-label="Bagian ringkasan santri" className="portal-sections">
               {[
-                ['kehadiran', 'Kehadiran'], ['rapor-mini', 'Rapor Mini'],
-                ['buku-penghubung', 'Buku Penghubung'], ['tahfidz', 'Tahfidz'], ['keuangan', 'Keuangan'], ['masukan', 'Kirim Masukan'],
+                ['ringkasan', 'Ringkasan'], ['buku-penghubung', 'Buku Penghubung'],
+                ['tahfidz', 'Tahfidz'], ['keuangan', 'Keuangan'], ['masukan', 'Kirim Masukan'],
               ].map(([id, label]) => (
-                <a key={id} href={`#${id}`} onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                  const section = document.getElementById(id);
-                  if (!section) return;
-                  event.preventDefault();
-                  section.focus({ preventScroll: true });
-                  section.scrollIntoView({ block: 'start' });
-                }} className="inline-flex min-h-9 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
-                  {label}
-                </a>
+                <button type="button" key={id} aria-pressed={section === id}
+                  onClick={() => { setSection(id); if (id === "masukan") openFeedback(true); }}>{label}</button>
               ))}
             </nav>
-            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,4fr),minmax(0,5fr)] sm:gap-5">
+            {section === 'ringkasan' && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,4fr),minmax(0,5fr)] sm:gap-5">
               <div id="kehadiran" tabIndex={-1} className="min-w-0 scroll-mt-20">
                 <GuardianAttendance studentId={activeStudent.id} />
               </div>
               <div id="rapor-mini" tabIndex={-1} className="min-w-0 scroll-mt-20">
                 <GuardianMiniReport studentId={activeStudent.id} />
               </div>
-              <div id="buku-penghubung" tabIndex={-1} className="min-w-0 scroll-mt-20 lg:col-span-2">
-                <GuardianContactBook studentId={activeStudent.id} />
-              </div>
-              <div id="tahfidz" tabIndex={-1} className="min-w-0 scroll-mt-20 lg:col-span-2">
-                <TahfidzOverview studentId={activeStudent.id} />
-              </div>
-              <div id="keuangan" tabIndex={-1} className="min-w-0 scroll-mt-20">
-                <FinanceWidget studentId={activeStudent.id} />
-              </div>
-              <div id="masukan" tabIndex={-1} className="min-w-0 scroll-mt-20">
-                <ParentFeedbackWidget studentId={activeStudent.id} />
-              </div>
+            </div>}
+            {section === 'buku-penghubung' && <GuardianContactBook studentId={activeStudent.id} />}
+            {section === 'tahfidz' && <TahfidzOverview studentId={activeStudent.id} />}
+            {section === 'keuangan' && <FinanceWidget studentId={activeStudent.id} />}
+            <div hidden={section !== 'masukan'}>
+              {feedbackOpened && <ParentFeedbackWidget studentId={activeStudent.id} />}
             </div>
           </div>
         ) : (
@@ -634,7 +619,7 @@ function LinkStudent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="portal-entry min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       <SessionTimeoutManager userId={session.user.id} onLogout={logout} />
       {/* Decorative background glows */}
       <div className="absolute top-[-10%] left-[-10%] w-[45%] h-[45%] bg-emerald-600/15 blur-[120px] rounded-full pointer-events-none"></div>

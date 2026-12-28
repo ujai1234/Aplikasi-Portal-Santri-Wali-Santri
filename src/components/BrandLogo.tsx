@@ -15,7 +15,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 }) => {
   const [logoFormat, setLogoFormat] = useState<'jpeg' | 'jpg' | 'png' | 'fallback'>('jpeg');
   const [processedSrc, setProcessedSrc] = useState<string | null>(null);
-  const [_isProcessing, setIsProcessing] = useState<boolean>(true);
 
   const rawSrc =
     logoFormat === 'jpeg'
@@ -26,12 +25,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   useEffect(() => {
     if (logoFormat === 'fallback') {
-      setIsProcessing(false);
       return;
     }
 
     let isMounted = true;
-    setIsProcessing(true);
 
     const img = new Image();
     img.crossOrigin = 'Anonymous';
@@ -49,7 +46,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           setProcessedSrc(rawSrc);
-          setIsProcessing(false);
           return;
         }
 
@@ -121,8 +117,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         setProcessedSrc(transparentPng);
       } catch {
         setProcessedSrc(rawSrc);
-      } finally {
-        if (isMounted) setIsProcessing(false);
+
       }
     };
 
@@ -134,7 +129,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         setLogoFormat('png');
       } else {
         setLogoFormat('fallback');
-        setIsProcessing(false);
       }
     };
 

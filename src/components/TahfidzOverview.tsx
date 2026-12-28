@@ -45,12 +45,13 @@ function validatedWeeks(input: unknown): Week[] {
 
 function ActivityTrend({ weeks }: { weeks: Week[] }) {
   const title = useId();
+  const [selected, select] = useState(3);
   const max = Math.max(0, ...weeks.flatMap(week => [week.evaluations, week.tasmi]));
   const step = Math.max(1, Math.ceil(max / 3));
   const ceiling = step * 3;
   const series = [
-    { key: 'evaluations', label: 'Evaluasi', color: '#2563eb' },
-    { key: 'tasmi', label: 'Tasmi’', color: '#b45309', dashed: true },
+    { key: 'evaluations', label: 'Evaluasi', color: '#08786e' },
+    { key: 'tasmi', label: 'Tasmi’', color: '#bc7213', dashed: true },
   ] as const;
   return (
     <section className="min-w-0 rounded-2xl border border-slate-200 p-4 sm:p-5" aria-labelledby={title}>
@@ -77,10 +78,15 @@ function ActivityTrend({ weeks }: { weeks: Week[] }) {
               <div className="pointer-events-none absolute inset-y-1.5 inset-x-2">
                 <svg role="img" aria-label="Grafik garis jumlah catatan evaluasi dan Tasmi’ per pekan" className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 300 150" preserveAspectRatio="none">
                   {[0, 50, 100, 150].map(y => <path key={y} d={`M0 ${y}H300`} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />)}
-                  {series.map(s => <polyline
+                  {series.map(s => <path
                     key={s.key} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round"
                     strokeLinecap="round" strokeDasharray={'dashed' in s ? '5 5' : undefined} vectorEffect="non-scaling-stroke"
-                    points={weeks.map((week, index) => `${index * 100},${150 - week[s.key] / ceiling * 150}`).join(' ')}
+                    d={weeks.map((week, i) => {
+                      const y = 150 - week[s.key] / ceiling * 150;
+                      if (!i) return `M0 ${y}`;
+                      const mid = i * 100 - 50;
+                      return `C${mid} ${150 - weeks[i - 1][s.key] / ceiling * 150} ${mid} ${y} ${i * 100} ${y}`;
+                    }).join(' ')}
                   />)}
                 </svg>
                 {series.map(s => weeks.map((week, index) => (
@@ -90,20 +96,22 @@ function ActivityTrend({ weeks }: { weeks: Week[] }) {
               </div>
             </div>
             <div />
-            <div className="relative mx-1 mt-1 h-7 text-[12px] font-medium text-slate-600" aria-hidden="true">
-              <div className="absolute inset-x-2 top-0">
-                {weeks.map((week, index) => <span key={week.weekStart} className={`absolute whitespace-nowrap ${index === 0 ? '-left-1' : index === 3 ? '-right-1' : '-translate-x-1/2'}`}
-                  style={index === 1 || index === 2 ? { left: `${index / 3 * 100}%` } : undefined}>{formatDay(week.weekStart, true)}</span>)}
-              </div>
+            <div className="week-choices">
+              {weeks.map((week, i) => <button key={week.weekStart} type="button"
+                aria-pressed={selected === i} onClick={() => select(i)}>
+                {formatDay(week.weekStart, true)}
+              </button>)}
             </div>
           </div>
-          <p className="-mt-1 text-center text-xs font-medium text-slate-600">Pekan mulai (WIB)</p>
+          <output className="block rounded-lg bg-emerald-50 p-3 text-center text-sm font-semibold text-emerald-950">
+            Pekan {formatDay(weeks[selected].weekStart, true)} · {weeks[selected].evaluations} evaluasi · {weeks[selected].tasmi} Tasmi’
+          </output>
         </>
       ) : (
         <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Belum ada catatan aktivitas dalam periode ini.</p>
       )}
       <details className="mt-3 text-sm text-slate-700">
-        <summary className="w-fit cursor-pointer font-semibold text-blue-800">Lihat angka per pekan</summary>
+        <summary className="w-fit cursor-pointer font-semibold text-emerald-800">Lihat angka per pekan</summary>
         <table className="mt-2 w-full table-fixed text-left text-xs">
           <caption className="sr-only">Jumlah catatan evaluasi dan Tasmi’ per pekan</caption>
           <thead><tr className="border-b border-slate-200"><th scope="col" className="w-1/2 p-2">Pekan mulai (WIB)</th><th scope="col" className="p-2">Evaluasi</th><th scope="col" className="p-2">Tasmi’</th></tr></thead>
@@ -209,7 +217,7 @@ export function TahfidzOverview({ studentId }: { studentId: string }) {
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-xl border border-slate-200 border-l-4 border-l-blue-600 p-3.5">
-                  <dt className="flex items-center gap-2 text-sm font-semibold text-slate-700"><ClipboardList className="size-4 text-blue-700" aria-hidden="true" /> Evaluasi terakhir</dt>
+                  <dt className="flex items-center gap-2 text-sm font-semibold text-slate-700"><ClipboardList className="size-4 text-emerald-700" aria-hidden="true" /> Evaluasi terakhir</dt>
                   <dd className="mt-2 break-words text-lg font-bold text-slate-900">{latest?.status || 'Belum tercatat'}
                     {latest && <p className="mt-1 break-words text-xs font-normal text-slate-600">{[formatDay(latest.date), latest.session].filter(Boolean).join(' · ')}</p>}
                   </dd>
@@ -232,7 +240,7 @@ export function TahfidzOverview({ studentId }: { studentId: string }) {
             Riwayat evaluasi gagal dimuat. <button type="button" onClick={retry} className="font-bold underline">Coba lagi</button>
           </div>}
           {current.history && (selected.length > 0 ? <details className="rounded-xl border border-slate-200 p-3.5">
-            <summary className="w-fit cursor-pointer text-sm font-semibold text-blue-800">Riwayat evaluasi ({selected.length})</summary>
+            <summary className="w-fit cursor-pointer text-sm font-semibold text-emerald-800">Riwayat evaluasi ({selected.length})</summary>
             <div className="mt-3 space-y-2">{selected.map((item, index) => <EvaluationDetail key={item.id || index} evaluation={item} />)}</div>
           </details> : !current.progressError && <p className="text-sm text-slate-600">Belum ada riwayat evaluasi.</p>)}
         </div>

@@ -6,7 +6,7 @@ WORKDIR /app
 # Copy package files
 COPY package.json package-lock.json ./
 # Include devDependencies (vite, typescript) even if NODE_ENV=production
-RUN npm ci --legacy-peer-deps --include=dev
+RUN --mount=type=secret,id=build_ca if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; npm ci --legacy-peer-deps --include=dev --no-audit
 
 # Copy source
 COPY . .
@@ -23,6 +23,7 @@ FROM nginx:alpine AS runner
 
 # Copy built assets
 COPY --from=builder /app/dist /usr/share/nginx/html
+RUN chmod -R a+rX /usr/share/nginx/html
 
 # Nginx config for SPA routing (handle client-side routes)
 RUN printf 'server {\n\
@@ -36,8 +37,8 @@ RUN printf 'server {\n\
         add_header Cache-Control "no-store" always;\n\
         add_header X-Content-Type-Options "nosniff" always;\n\
         add_header X-Frame-Options "DENY" always;\n\
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;\n\
-        add_header Content-Security-Policy "frame-ancestors \047none\047; base-uri \047self\047; object-src \047none\047" always;\n\
+        add_header Referrer-Policy "no-referrer" always;\n\
+        add_header Content-Security-Policy "script-src \047self\047; frame-ancestors \047none\047; base-uri \047self\047; object-src \047none\047" always;\n\
         try_files $uri $uri/ /index.html;\n\
     }\n\
 \n\
@@ -53,12 +54,10 @@ RUN printf 'server {\n\
 
 EXPOSE 80
 
-# Install curl for healthcheck
-RUN apk add --no-cache curl
 
 # Healthcheck for Coolify
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:80/ || exit 1
+  CMD wget -Y off -q -O /dev/null http://127.0.0.1:80/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
 
