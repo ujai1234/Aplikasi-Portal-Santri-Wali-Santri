@@ -1,3 +1,4 @@
+import './auth.css';
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { 
@@ -130,40 +131,32 @@ function Login() {
   };
 
   return (
-    <div className="portal-entry min-h-screen bg-[#faf9f6] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Decorative background glows */}
-      <div className="absolute top-[-10%] left-[-10%] w-[45%] h-[45%] bg-emerald-600/15 blur-[120px] rounded-full pointer-events-none"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[45%] h-[45%] bg-amber-500/15 blur-[120px] rounded-full pointer-events-none"></div>
-
-      <div className="w-full max-w-md space-y-6 animate-fade-up z-10 relative">
-        <div className="flex flex-col items-center text-center">
-          <div className="mb-3 relative group">
-            <BrandLogo size="lg" className="transition-transform duration-300 hover:scale-105 filter drop-shadow-xl" />
-          </div>
-          <p className="font-arabic text-emerald-800 text-lg font-bold tracking-wide mb-1">
-            بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-          </p>
-          <h2 className="text-2xl font-display font-extrabold text-slate-900 tracking-tight">
-            Portal Santri & Wali
-          </h2>
-          <p className="mt-1 text-xs font-semibold text-amber-800 uppercase tracking-widest bg-amber-50 inline-block px-3 py-1 rounded-full border border-amber-200">
-            Baitul Qur'an Al-Ikhwan
-          </p>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-xl py-8 px-6 shadow-islamic rounded-3xl border border-slate-200/80 border-t-4 border-t-[#d97706] border-l-4 border-l-[#d97706]">
-          
+    <main className="auth-page">
+      <div className="auth-layout">
+        <section className="auth-brand">
+          <img src="/logo.jpeg" alt="Logo BQA" />
+          <p dir="rtl" lang="ar">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+          <h1>Portal Santri &amp; Wali</h1>
+          <p>Baitul Qur’an Al-Ikhwan</p>
+        </section>
+        <section className="auth-panel">
+          <h2>{authView === 'LOGIN' ? 'Masuk ke Portal' : 'Daftar akun wali'}</h2>
+          <p>{authView === 'LOGIN' ? 'Gunakan akun wali santri Anda.' : 'Gunakan email aktif dan kata sandi minimal 10 karakter.'}</p>
           <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
             <button
               type="button"
-              onClick={() => setAuthView('LOGIN')}
+              aria-pressed={authView === 'LOGIN'}
+              disabled={isLoading || isGoogleLoading}
+              onClick={() => { setAuthView('LOGIN'); setError(''); }}
               className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${authView === 'LOGIN' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
             >
               Masuk
             </button>
             <button
               type="button"
-              onClick={() => setAuthView('REGISTER')}
+              aria-pressed={authView === 'REGISTER'}
+              disabled={isLoading || isGoogleLoading}
+              onClick={() => { setAuthView('REGISTER'); setError(''); }}
               className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${authView === 'REGISTER' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
             >
               Daftar Akun
@@ -179,63 +172,59 @@ function Login() {
               else { setError('Keluar belum terkonfirmasi. Coba lagi.'); setIsLoading(false); }
             }}>Coba keluar lagi</button>
           </div>}
-          {!logoutPending && <><form className="space-y-5" onSubmit={authView === 'LOGIN' ? handleLogin : handleRegister}>
+          {!logoutPending && <><form onSubmit={authView === 'LOGIN' ? handleLogin : handleRegister}>
             {authView === 'REGISTER' && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                <label htmlFor="name">
                   Nama Lengkap
                 </label>
-                <input
+                <input id="name" autoComplete="name"
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Nama sesuai KTP"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-sm text-slate-800 placeholder-slate-400 font-medium"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              <label htmlFor="email">
                 Email Wali Santri
               </label>
-              <input
+              <input id="email" autoComplete="email"
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@domain.com"
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-sm text-slate-800 placeholder-slate-400 font-medium"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              <label htmlFor="password">
                 Kata Sandi
               </label>
-              <input
+              <input id="password" autoComplete={authView === 'LOGIN' ? 'current-password' : 'new-password'}
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-sm text-slate-800 placeholder-slate-400 font-medium"
               />
             </div>
 
             {authView === 'REGISTER' && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                <label htmlFor="confirmPassword">
                   Konfirmasi Kata Sandi
                 </label>
-                <input
+                <input id="confirmPassword" autoComplete="new-password"
                   type="password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all text-sm text-slate-800 placeholder-slate-400 font-medium"
                 />
               </div>
             )}
@@ -243,7 +232,7 @@ function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex justify-center items-center gap-2 py-3.5 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-gradient-to-r from-[#065f46] to-[#047857] hover:from-[#044e3a] hover:to-[#065f46] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-600 transition-all cursor-pointer disabled:opacity-50"
+              className="auth-submit"
             >
               {isLoading ? (
                 <>
@@ -252,7 +241,7 @@ function Login() {
                 </>
               ) : (
                 <>
-                  <span>{authView === 'LOGIN' ? 'Masuk Ke Portal' : 'Daftar Sekarang'}</span>
+                  <span>{authView === 'LOGIN' ? 'Masuk' : 'Daftar sekarang'}</span>
                   <ChevronRight className="w-4 h-4" />
                 </>
               )}
@@ -292,10 +281,10 @@ function Login() {
               </button>
             </>
           )}</>}
-
-        </div>
+        </section>
       </div>
-    </div>
+      <footer>© 2026 Pondok Pesantren Baitul Qur’an Al-Ikhwan</footer>
+    </main>
   );
 }
 
