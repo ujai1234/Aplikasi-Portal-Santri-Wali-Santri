@@ -1,36 +1,26 @@
-# React + TypeScript + Vite
+# Portal Santri dan Wali BQA
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Aplikasi React dan Vite untuk wali santri. API dan pemeriksaan hak akses dijalankan oleh HRIS.
 
-Currently, two official plugins are available:
+- `src/App.tsx` mengatur halaman dan navigasi.
+- `src/components/` berisi fitur keluarga, laporan dan pembayaran.
+- `src/lib/` mengelola sesi dan permintaan API.
+- `config/` memvalidasi alamat API.
+- `tests/` menguji privasi sesi dan konfigurasi.
+- `public/` hanya untuk aset yang boleh dilihat semua orang.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Pengembangan
 
-## React Compiler
+Gunakan Node.js 22. Salin `.env.example` ke `.env.local` lalu jalankan perintah berikut.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci --legacy-peer-deps
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Rilis
 
-## Portal build
-
-Set VITE_API_URL as a build-time variable in Coolify to an explicit HRIS HTTPS origin (without /api). Staging must point to staging HRIS. Never put secrets in VITE_ variables. Local npm run dev may still use localhost.
+Jalankan `npm run lint`, `node --experimental-strip-types --test tests/*.test.mjs` dan `npm run build`.
+Di Coolify, tetapkan argumen build `VITE_API_URL` ke origin HTTPS HRIS tanpa path atau kredensial.
+Semua variabel berawalan `VITE_` yang dipakai aplikasi dapat dibaca pengguna.
+Jangan simpan bukti transfer, dokumen keluarga, atau ekspor data di repositori.
