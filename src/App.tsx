@@ -555,7 +555,7 @@ function Dashboard() {
             </div>
           </div>
         ) : (
-          <FamilyProfile userId={user.id} />
+          <FamilyProfile userId={user.id} onLogin={logout} />
         )}
 
       </main>

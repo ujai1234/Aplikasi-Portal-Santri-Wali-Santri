@@ -24,3 +24,7 @@ Jalankan `npm run lint`, `node --experimental-strip-types --test tests/*.test.mj
 Di Coolify, tetapkan argumen build `VITE_API_URL` ke origin HTTPS HRIS tanpa path atau kredensial.
 Semua variabel berawalan `VITE_` yang dipakai aplikasi dapat dibaca pengguna.
 Jangan simpan bukti transfer, dokumen keluarga, atau ekspor data di repositori.
+
+## Rancangan privasi
+
+[Profil keluarga, dokumen privat dan konfigurasi Coolify](docs/privasi-keluarga.md) — panduan rilis dan migrasi.

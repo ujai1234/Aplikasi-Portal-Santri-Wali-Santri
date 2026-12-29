@@ -17,7 +17,7 @@ type Details = {
 };
 const docLabels = { ktp: 'Foto KTP wali', kk: 'Foto Kartu Keluarga', beasiswa: 'Bukti beasiswa' } as const;
 type DocKind = keyof typeof docLabels;
-const isDocumentIntakePaused = (kind: DocKind) => kind === 'ktp' || kind === 'kk';
+
 type DocPatch = Partial<Record<DocKind, string | null>>;
 type PrivateData = Details & { documents: Record<DocKind, boolean> };
 type Alert = { error?: boolean; text: string };
@@ -35,6 +35,10 @@ const detailChoices: Partial<Record<keyof Details, string[]>> = {
 
 function profileError(error: unknown, fallback: string) {
   if (error instanceof PortalApiError) {
+    if (error.status === 429) return 'Tunggu satu menit sebelum menyimpan lagi.';
+    if (error.status === 428) return 'Silakan keluar lalu masuk kembali untuk mengakses data keluarga.';
+    if (error.status === 503) return 'Penyimpanan privat belum siap. Hubungi TU tanpa mengirim dokumen melalui chat.';
+    if (error.status === 409) return 'Profil berubah. Buka kembali sebelum menyimpan.';
     if (error.status === 401) return 'Sesi berakhir. Masuk kembali ke Portal Wali.';
     if (error.status === 403) return 'Profil belum bisa diakses. Hubungi TU untuk memeriksa relasi santri.';
     if (error.status === 400 || error.status === 413) return 'Periksa format isian dan ukuran lampiran.';
@@ -152,6 +156,8 @@ function ContactSection({ onAccessChanged }: { onAccessChanged: (verified: boole
 function PrivateSection({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState<Details>();
   const [original, setOriginal] = useState<Details>();
+  const [uploadEnabled, setUploadEnabled] = useState(false);
+  const isDocumentIntakePaused = (kind:DocKind) => !uploadEnabled && kind !== 'beasiswa';
   const [storedDocs, setStoredDocs] = useState<PrivateData['documents']>({ ktp: false, kk: false, beasiswa: false });
   const [docPatch, setDocPatch] = useState<DocPatch>({});
   const [preview, setPreview] = useState<{ kind: DocKind; src: string }>();
@@ -177,8 +183,9 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     inView.current = true;
     const request = new AbortController();
-    apiJson<{ data: PrivateData }>(path + '/private', { signal: request.signal }).then(({ data }) => {
+    apiJson<{ data: PrivateData; uploadEnabled?: boolean }>(path + '/private', { signal: request.signal }).then(({ data, uploadEnabled }) => {
       if (request.signal.aborted) return;
+      setUploadEnabled(uploadEnabled === true);
       const { documents, ...details } = data;
       const fetched = normalize(details);
       setDraft(fetched);
@@ -324,9 +331,9 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
         <legend className="sr-only">Dokumen pendukung</legend>
         <h3 className="text-sm font-bold text-slate-900">Dokumen pendukung</h3>
         <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          Unggah atau ganti foto KTP dan Kartu Keluarga dijeda. Jangan kirim dokumen ini lewat chat atau email.
+                    {uploadEnabled ? 'Unggah hanya dokumen yang diminta TU untuk verifikasi keluarga.' : 'Unggahan KTP dan KK belum diaktifkan oleh sekolah.'} Jangan kirim dokumen lewat chat atau email.
         </p>
-        <p className="mt-2 text-xs text-slate-600">Bukti beasiswa tetap bisa diunggah jika diminta TU (JPG, PNG, atau WebP, maksimal 5 MB).</p>
+        <p className="mt-2 text-xs text-slate-600">Gunakan JPG, PNG atau WebP, maksimal 5 MB per foto. Periksa keterbacaan sebelum menyimpan.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {(Object.keys(docLabels) as DocKind[]).map(kind => {
             const value = docPatch[kind];
@@ -351,6 +358,7 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
                 {exists && <button type="button" aria-label={`Lihat ${docLabels[kind]}`} className={secondary} onClick={() => void openPreview(kind)}>Lihat</button>}
                 {exists && <button type="button" aria-label={`Hapus ${docLabels[kind]}`} className={secondary} onClick={() => {
                   setPreview(undefined);
+                  if (storedDocs[kind] && !window.confirm('Hapus dokumen ini saat menyimpan perubahan?')) return;
                   if (storedDocs[kind]) setDocPatch(previous => ({ ...previous, [kind]: null }));
                   else resetDocPatch(kind);
                 }}>Hapus</button>}
@@ -371,6 +379,10 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
       </div>}
       {(loadingPreview || processing) && <p role="status" className="text-sm text-slate-600">{processing ? 'Memproses gambar…' : 'Memuat pratinjau…'}</p>}
       <Feedback alert={alert} />
+      {Object.values(docPatch).some(Boolean) && <label className="flex gap-2 text-sm">
+        <input type="checkbox" required key={Object.keys(docPatch).join(',')} />
+        Saya memahami bahwa TU berwenang dapat memeriksa dokumen ini untuk verifikasi data keluarga atau beasiswa.
+      </label>}
       <button type="submit" className={primary} disabled={blocked || !dirty}>{saving ? 'Menyimpan…' : 'Simpan identitas dan dokumen'}</button>
     </form>}
   </div>;
@@ -426,6 +438,49 @@ function ProfileScreen() {
   </div>;
 }
 
-export function FamilyProfile({ userId }: { userId: string }) {
-  return <ProfileScreen key={userId} />;
+function ProfileGate({onLogin}: {onLogin: () => void}) {
+  const [access,setAccess] = useState<{suffix:string|null;expiresIn:number}>();
+  const [error,setError] = useState('');
+  const [open,setOpen] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer:number | undefined;
+    const lock = () => setOpen(false);
+    const hide = () => {
+      if (document.hidden && !(document.activeElement instanceof HTMLInputElement &&
+        document.activeElement.type === 'file')) lock();
+    };
+    apiJson<{suffix:string|null;expiresIn:number}>(path+'/state',{signal:controller.signal})
+      .then(state => {
+        if(controller.signal.aborted) return;
+        setAccess(state);
+        timer=window.setTimeout(() => {
+          lock();
+          setAccess({...state,expiresIn:0});
+        },Math.max(0,state.expiresIn));
+      }).catch(reason => {
+        if(!controller.signal.aborted) setError(profileError(reason,'Profil belum tersedia. Periksa layanan HRIS.'));
+      });
+    document.addEventListener('visibilitychange',hide);
+    window.addEventListener('pagehide',lock);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',hide);
+      window.removeEventListener('pagehide',lock);
+    };
+  },[]);
+  if(open) return <><button className={secondary} onClick={()=>setOpen(false)}>Kunci profil</button><ProfileScreen /></>;
+  return <section className={tile}>
+    <h1 className="font-bold text-xl">Profil Keluarga</h1>
+    {error ? <p role="alert">{error}</p> : !access ? <p>Memeriksa akses…</p> : <>
+      <p className="my-3 text-sm">Kontak {access.suffix ? '•••• '+access.suffix : 'tersembunyi'} · Identitas dan dokumen terkunci</p>
+      <p className="mb-4 text-sm">Profil hanya bisa dibuka dalam lima menit pertama setelah masuk. Simpan perubahan sebelum berpindah tab.</p>
+      {access.expiresIn>0 ? <button className={primary} onClick={()=>setOpen(true)}>Buka profil keluarga</button>
+        : <button className={primary} onClick={onLogin}>Keluar dan masuk kembali</button>}
+    </>}
+  </section>;
+}
+export function FamilyProfile({ userId,onLogin }: { userId:string; onLogin:()=>void }) {
+  return <ProfileGate key={userId} onLogin={onLogin} />;
 }
