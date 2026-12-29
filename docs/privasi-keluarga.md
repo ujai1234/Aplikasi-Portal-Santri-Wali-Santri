@@ -1,7 +1,7 @@
 # Portal Santri & Wali BQA
 ## Rancangan profil keluarga dan panduan Coolify
 
-**Status — implementasi lokal teruji, produksi belum diubah.** Rilis HRIS dan Portal sebagai satu pasangan. Siapkan kunci dan volume sebelum rilis. Jika kunci tidak tersedia, penulisan profil ditolak. Unggahan KTP dan KK tertutup secara default. Bagian 5 dan 6 adalah panduan operator.
+Rilis HRIS terlebih dahulu. Pastikan kunci dan volume tersedia sebelum menerima data asli. Jika kunci tidak tersedia, HRIS menolak penyimpanan profil.
 
 ## 1. Pengalaman wali
 
@@ -9,10 +9,10 @@ Wali membuka **Profil Keluarga** setelah TU memverifikasi relasi santri. Jika re
 
 | Bagian | Tampilan awal | Tindakan |
 |---|---|---|
-| Kontak keluarga | Telepon berakhir 1234, alamat disembunyikan | Ubah kontak → verifikasi ulang → simpan kontak |
-| Identitas | NIK dan KK tersamar, pekerjaan serta pendapatan tertutup | Tampilkan → verifikasi ulang → ubah → simpan identitas |
+| Kontak keluarga | Telepon berakhir 1234, alamat disembunyikan | Buka profil → ubah → simpan kontak |
+| Identitas | NIK dan KK tersembunyi, pekerjaan serta pendapatan tertutup | Buka data sensitif → ubah → simpan identitas |
 | Foto KTP wali, KK, bukti beasiswa | Satu kartu per dokumen, status tanpa gambar | Unggah → pratinjau → konfirmasi, atau lihat, ganti, hapus |
-| Privasi | Tujuan, penerima, masa simpan, kontak TU | Baca pemberitahuan dan berikan persetujuan bila diperlukan |
+| Privasi | Pemberitahuan tujuan unggahan | Periksa pemberitahuan sebelum menyimpan dokumen |
 
 Kontak dan identitas disimpan terpisah. Telepon berupa teks. NIK dan KK harus 16 digit bila diubah. Profil terkunci menampilkan paling banyak empat digit terakhir telepon. Pilih Buka profil keluarga → Buka data sensitif → Unggah → Lihat → centang pemberitahuan → Simpan identitas dan dokumen. Hapus baru berlaku setelah disimpan. Saat tab disembunyikan profil dikunci kecuali saat menggunakan pemilih berkas. Simpan sebelum berpindah tab.
 
@@ -21,7 +21,7 @@ Kontak dan identitas disimpan terpisah. Telepon berupa teks. NIK dan KK harus 16
 TU menetapkan kebutuhan setiap dokumen, dasar pemrosesan, masa simpan dan prosedur koreksi sebelum peluncuran. Jangan mewajibkan foto jika verifikasi nomor cukup. Jelaskan prosedur bagi wali yang memilih verifikasi langsung. Catat versi pemberitahuan dan waktu persetujuan jika persetujuan menjadi dasar pemrosesan. Tinjau pemrosesan data anak dan kewajiban UU PDP dengan penanggung jawab sekolah.
 
 - Wali hanya dapat mengakses keluarga sendiri yang telah dihubungkan TU. Server mensyaratkan sesi berusia kurang dari lima menit. Setelah itu keluar dan masuk kembali. Ini menggunakan usia sesi login, tanpa OTP tambahan.
-- Hanya ADMIN aktif dengan ID pegawai HRIS yang tercantum di PRIVATE_TU_IDS dapat melihat detail, membaca dokumen satu per satu dan memperbaiki teks dalam sesi baru. Izin berlaku untuk seluruh keluarga. Jangan beri akses kepada petugas yang hanya berwenang pada satu unit. Perubahan gambar dilakukan oleh wali.
+- Hanya ADMIN aktif yang telah diberi izin TU oleh admin lain dapat melihat detail, membaca dokumen satu per satu dan memperbaiki teks dalam sesi baru. Izin berlaku untuk seluruh keluarga. Jangan beri akses kepada petugas yang hanya berwenang pada satu unit. Perubahan gambar dilakukan oleh wali.
 - Daftar relasi admin tidak membawa data privat. Belum ada izin per kasus, pencatatan alasan petugas, penghapusan otomatis sesuai retensi, atau catatan persetujuan hukum. Tetapkan prosedur sekolah untuk hal ini sebelum peluncuran.
 
 ## 3. Kontrak Portal dan HRIS
@@ -46,74 +46,23 @@ Jenis dokumen ktp, kk, beasiswa. Akses kedaluwarsa menghasilkan 428. Status 503 
 
 ## 5. Konfigurasi Coolify
 
-### A. Pengaturan yang sudah berlaku
+1. Buka **HRIS → Environment Variables**. Tambahkan satu rahasia runtime bernama `PRIVACY_ENCRYPTION_KEY`. Gunakan hasil `openssl rand -base64 32` yang telah Anda simpan. Jika kunci sudah ada, pertahankan nilainya. Jangan memasukkannya ke build, Portal, variabel VITE, GitHub atau log.
+2. Di **HRIS → Persistent Storage**, pastikan volume database yang digunakan saat ini terpasang di `/app/data`. Jangan menimpa volume lama dengan volume kosong. Dengan konfigurasi standar, HRIS menyimpan foto di `/app/data/private-documents` di sebelah `sqlite.db`.
+3. Simpan dan redeploy HRIS jika pengaturannya berubah. HRIS menggunakan port internal 3000. Pastikan pemeriksaan `/api/health` berhasil. Endpoint ini hanya menguji layanan, jadi tetap lakukan uji unggah.
+4. Portal memakai port 80 dan tetap menggunakan alamat HRIS yang sudah dikonfigurasi melalui `VITE_API_URL`. Tidak ada rahasia baru di Portal.
 
-Buka **Projects → Baitul Quran Al-Ikhwan → production**. Pastikan nama resource sesuai repositori dan domain. Uji dahulu pada staging dengan volume dan kunci tersendiri.
+Unggah aktif otomatis saat kunci valid dan folder dapat ditulis. Instalasi lama yang masih menetapkan `PRIVATE_DOCUMENT_UPLOAD_ENABLED=false` tetap menutup unggahan. Hapus pengaturan tersebut jika sudah siap menerima dokumen. Pertahankan jalur khusus bila sebelumnya digunakan untuk menyimpan berkas.
 
-| Resource dan menu | Pengaturan | Nilai |
-|---|---|---|
-| Portal → General | Dockerfile, port internal | /Dockerfile, 80 |
-| Portal → Environment Variables | VITE_API_URL, Build Variable | https://hris.baitulquranalikhwan.cloud |
-| HRIS → General | Port internal | 3000 |
-| HRIS → Environment Variables | PORTAL_PUBLIC_URL, Runtime | https://portal.baitulquranalikhwan.cloud jika ini domain Portal yang aktif |
-| HRIS → Environment Variables | DATABASE_URL, Runtime | /app/data/sqlite.db sesuai bawaan repositori. Pertahankan lokasi produksi jika berbeda. |
+## 6. Izin TU dan pemeriksaan setelah rilis
 
-Gunakan origin HTTPS tanpa path. Simpan perubahan. Perubahan VITE_API_URL membutuhkan build ulang Portal. Semua nilai VITE_ dapat terlihat di browser.
+Di HRIS buka **Master Data Wali & Masukan → Izin TU untuk profil keluarga**. Dalam lima menit setelah login, pilih **Beri izin** pada admin aktif lain yang ditunjuk sekolah. Satu admin tidak dapat memberikan izin kepada dirinya sendiri. Tanpa penerima izin, wali tetap dapat mengelola profil sendiri. Daftar izin lama dari environment tidak diimpor.
 
-Buka **HRIS → Persistent Storage**. Periksa volume aktif dan lokasi database terlebih dahulu. Compose HRIS memetakan hris_sqlite_data ke /app/data. Nama sebenarnya bisa memiliki awalan proyek. Jika volume sudah ada di sana, gunakan kembali. Jangan menambahkan volume kosong di atas database aktif karena data lama dapat tersembunyi.
+Pilih **Cabut izin** untuk menghentikan akses berikutnya. Perubahan peran dari admin atau penonaktifan akun juga mencabut izin. Perubahan manual dicatat dalam tabel `family_permission_log`. Data yang sudah terlihat di layar petugas dapat bertahan sampai profil dikunci atau waktu habis.
 
-Jika belum persisten, cadangkan SQLite secara konsisten dan uji pemulihan sebelum redeploy. Untuk instalasi baru gunakan **Add → Volume**, pilih nama unik, Destination Path /app/data. Untuk instalasi berisi data, pindahkan salinan database yang tervalidasi ke volume tujuan saat penulisan dihentikan, lalu cocokkan jumlah baris sebelum mengalihkan trafik. Jangan menyalin hanya berkas utama saat WAL aktif.
+Uji dengan data sintetis. Hubungkan akun wali ke santri melalui TU, masuk kembali lalu simpan nomor telepon dan foto contoh. Pastikan wali lain tidak dapat mengaksesnya. Buka kembali setelah redeploy untuk memastikan berkas tetap tersedia. Periksa akses admin dengan dan tanpa izin.
 
-### B. Variabel runtime HRIS
+## 7. Data lama
 
-Buka **HRIS → Environment Variables → Add**. Tambahkan per baris. Pilih Runtime, nonaktifkan Build dan Preview produksi. Gunakan opsi secret atau masked bila tersedia. Jangan mengganti variabel autentikasi atau payroll.
+Tidak ada penghapusan otomatis saat deploy. Di terminal HRIS, jalankan `node build/clear-legacy-family.cjs --check` untuk menghitung kolom lama. Setelah memastikan seluruh data lama adalah data uji, gunakan `node build/clear-legacy-family.cjs --clear` lalu ulangi pemeriksaan. Perintah ini mengosongkan kolom keluarga lama tanpa menghapus akun, relasi santri atau nilai terenkripsi. Salinan cadangan dan berkas terpisah harus dikelola sendiri.
 
-| Key | Value | Fungsi |
-|---|---|---|
-| PRIVACY_ENCRYPTION_KEY | Rahasia Base64 dari 32 byte acak | Kunci khusus privasi |
-| PRIVATE_DOCUMENT_PATH | /app/data/private-documents | Subfolder privat di volume HRIS |
-| PRIVATE_DOCUMENT_MAX_MB | 5 | Batas per gambar dalam MiB |
-| PRIVATE_DOCUMENT_UPLOAD_ENABLED | false | Sakelar untuk menutup unggahan KTP dan KK selama migrasi |
-| PRIVATE_TU_IDS | Kosong atau daftar ID pegawai ADMIN dipisahkan koma | Izin petugas TU. Gunakan teachers.id, bukan NIP atau email. |
-
-Buat kunci sekali pada terminal lokal tepercaya. Jangan menjalankannya di log deployment.
-
-```sh
-openssl rand -base64 32
-```
-
-Salin satu baris hasil ke nilai secret HRIS dan simpan salinan pemulihan dalam pengelola rahasia terpisah dari backup. Jangan tempel ke chat. Jangan membuat ulang saat restart. Jika kunci hilang, data yang sudah terenkripsi mungkin tidak bisa dipulihkan. Rotasi harus mempertahankan kunci lama sampai migrasi dan uji pemulihan selesai.
-
-### C. Pilih cara deploy HRIS
-
-**Dockerfile** — gunakan environment runtime Coolify dan volume aktif. Jangan mount direktori privat pada Portal atau Nginx.
-
-**Docker Compose** — penerusan variabel sudah disertakan pada layanan HRIS di docker-compose.yml. Isi nilainya melalui Coolify, cek sumber branch dan simpan. Pertahankan volume lama. Gunakan database staging terpisah untuk pengujian.
-
-**Urutan rilis** — setelah backup dan uji pemulihan, deploy HRIS dengan kunci, volume, dan sakelar false. Pastikan /api/health berhasil dan data lama tersedia. Jalankan simulasi di bagian 6. Jika direktori baru belum ada, simulasi membuatnya. Jalankan pemeriksaan di bawah sebelum migrasi. Portal lama tidak mendukung alur sesi baru, jadi gunakan jendela pemeliharaan.
-
-### D. Verifikasi tanpa mencetak rahasia
-
-Sesudah deploy HRIS, buka **HRIS → Terminal**. Perintah berikut hanya memeriksa format kunci, izin direktori dan konfigurasi. Hasil OK belum membuktikan enkripsi atau persistensi.
-
-```sh
-node -e 'const fs=require("node:fs"),e=process.env,k=e.PRIVACY_ENCRYPTION_KEY||"",d=e.PRIVATE_DOCUMENT_PATH;const b=Buffer.from(k,"base64");if(b.length!==32||b.toString("base64")!==k||!d||e.PRIVATE_DOCUMENT_MAX_MB!=="5")process.exit(1);fs.accessSync(d,fs.constants.R_OK|fs.constants.W_OK|fs.constants.X_OK);console.log("OK")'
-```
-
-## 6. Migrasi dan penerimaan
-
-Di Terminal HRIS pada direktori /app, saat penulisan dihentikan, jalankan simulasi. Perintah ini tidak mengubah baris database.
-
-```sh
-node build/migrate-family.cjs --check
-```
-
-Periksa processed, skipped dan failed. Jika failed lebih dari nol, hentikan dan periksa kunci, gambar serta volume. Setelah backup tervalidasi, simulasi berhasil, dan ada persetujuan untuk migrasi, jalankan terpisah.
-
-```sh
-node build/migrate-family.cjs --apply
-```
-
-Migrasi mengganti kolom lama per keluarga dalam transaksi. Kegagalan satu profil tidak membatalkan profil lain. Jalankan --check kembali. Target akhir processed=0 dan failed=0. Jangan menghapus data lama secara manual. Untuk gambar lama, periksa keterbacaan karena gambar dienkode ulang.
-
-Deploy Portal. Uji dua wali berbeda, akses TU, penyimpanan kontak, penolakan akses silang dan persistensi setelah redeploy. Aktifkan PRIVATE_DOCUMENT_UPLOAD_ENABLED=true di HRIS setelah uji staging berhasil. Redeploy HRIS dan uji dengan dokumen sintetis. Jika gagal, ubah kembali ke false. Sakelar menghentikan unggah dan ganti KTP serta KK, namun tidak menghentikan penghapusan atau penulisan kontak. Jangan rollback ke aplikasi yang tidak mengenali ciphertext setelah migrasi. Pulihkan database dan folder yang konsisten hanya dalam prosedur pemulihan terkontrol.
+Jika ada data asli, hindari penghapusan. Cadangkan dahulu lalu periksa dengan `node build/migrate-family.cjs --check` sebelum melakukan migrasi dengan `--apply`. Simpan kunci di tempat aman terpisah dari cadangan.

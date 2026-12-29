@@ -157,7 +157,6 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState<Details>();
   const [original, setOriginal] = useState<Details>();
   const [uploadEnabled, setUploadEnabled] = useState(false);
-  const isDocumentIntakePaused = (kind:DocKind) => !uploadEnabled && kind !== 'beasiswa';
   const [storedDocs, setStoredDocs] = useState<PrivateData['documents']>({ ktp: false, kk: false, beasiswa: false });
   const [docPatch, setDocPatch] = useState<DocPatch>({});
   const [preview, setPreview] = useState<{ kind: DocKind; src: string }>();
@@ -206,7 +205,7 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
   });
 
   async function selectFile(kind: DocKind, file?: File) {
-    if (!file || blocked || isDocumentIntakePaused(kind)) return;
+    if (!file || blocked || !uploadEnabled) return;
     setPreview(undefined);
     setAlert(null);
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
@@ -331,7 +330,7 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
         <legend className="sr-only">Dokumen pendukung</legend>
         <h3 className="text-sm font-bold text-slate-900">Dokumen pendukung</h3>
         <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                    {uploadEnabled ? 'Unggah hanya dokumen yang diminta TU untuk verifikasi keluarga.' : 'Unggahan KTP dan KK belum diaktifkan oleh sekolah.'} Jangan kirim dokumen lewat chat atau email.
+          {uploadEnabled ? 'Unggah hanya dokumen yang diminta TU untuk verifikasi keluarga.' : 'Unggahan dokumen belum tersedia. Hubungi TU jika kendala berlanjut.'} Jangan kirim dokumen lewat chat atau email.
         </p>
         <p className="mt-2 text-xs text-slate-600">Gunakan JPG, PNG atau WebP, maksimal 5 MB per foto. Periksa keterbacaan sebelum menyimpan.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -339,14 +338,13 @@ function PrivateSection({ onClose }: { onClose: () => void }) {
             const value = docPatch[kind];
             const exists = value === undefined ? storedDocs[kind] : value !== null;
             const Icon = exists ? FileCheck : FileText;
-            const intakePaused = isDocumentIntakePaused(kind);
             return <div key={kind} className="min-w-0 rounded-xl border border-slate-200 p-3">
               <div className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-emerald-800" aria-hidden="true" />
                 <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-900">{docLabels[kind]}</p>
                   <p className="text-xs text-slate-600">{value === null ? 'Akan dihapus saat disimpan' : value ? 'Siap disimpan' : exists ? 'Tersimpan' : 'Belum diunggah'}</p></div>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {!intakePaused && <label className={`${secondary} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700`}>
+                {uploadEnabled && <label className={`${secondary} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700`}>
                   <span>{exists ? 'Ganti' : 'Unggah'}</span>
                   <input type="file" aria-label={`${exists ? 'Ganti' : 'Unggah'} ${docLabels[kind]}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     accept="image/jpeg,image/png,image/webp" onChange={event => {
@@ -450,14 +448,18 @@ function ProfileGate({onLogin}: {onLogin: () => void}) {
       if (document.hidden && !(document.activeElement instanceof HTMLInputElement &&
         document.activeElement.type === 'file')) lock();
     };
+    const started = performance.now();
     apiJson<{suffix:string|null;expiresIn:number}>(path+'/state',{signal:controller.signal})
       .then(state => {
         if(controller.signal.aborted) return;
-        setAccess(state);
+        const remaining = state.expiresIn - (performance.now() - started);
+        const expiresIn = remaining > 0 && remaining <= 300000 ? remaining : 0;
+        setAccess({...state, expiresIn});
+        if (!expiresIn) return;
         timer=window.setTimeout(() => {
           lock();
           setAccess({...state,expiresIn:0});
-        },Math.max(0,state.expiresIn));
+        },expiresIn);
       }).catch(reason => {
         if(!controller.signal.aborted) setError(profileError(reason,'Profil belum tersedia. Periksa layanan HRIS.'));
       });
