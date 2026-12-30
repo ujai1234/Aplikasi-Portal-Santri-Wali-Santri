@@ -1,3 +1,4 @@
+import { revealChart } from "./chart-motion";
 import { useEffect, useId, useState } from 'react';
 import { BookOpen, ClipboardList, RefreshCw, Trophy } from 'lucide-react';
 import { apiJson, PortalApiError } from '../lib/portal-session';
@@ -75,7 +76,7 @@ function ActivityTrend({ weeks }: { weeks: Week[] }) {
               {[ceiling, step * 2, step, 0].map(tick => <span key={tick}>{tick}</span>)}
             </div>
             <div className="relative mx-1 h-36 min-w-0">
-              <div className="pointer-events-none absolute inset-y-1.5 inset-x-2">
+              <div ref={revealChart} data-motion="line" key={JSON.stringify(weeks)} className="pointer-events-none absolute inset-y-1.5 inset-x-2">
                 <svg role="img" aria-label="Grafik garis jumlah catatan evaluasi dan Tasmi’ per pekan" className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 300 150" preserveAspectRatio="none">
                   {[0, 50, 100, 150].map(y => <path key={y} d={`M0 ${y}H300`} stroke="#e2e8f0" vectorEffect="non-scaling-stroke" />)}
                   {series.map(s => <path
@@ -212,7 +213,7 @@ export function TahfidzOverview({ studentId }: { studentId: string }) {
                   <dt className="flex items-center gap-2 text-sm font-semibold text-slate-700"><BookOpen className="size-4 text-emerald-700" aria-hidden="true" /> Capaian hafalan</dt>
                   <dd className="mt-2 break-words text-lg font-bold text-slate-900">{juz === null ? 'Belum tercatat' : `${numberFormat.format(juz)} / 30 juz`}
                     {juz !== null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Capaian hafalan dari 30 juz" aria-valuenow={juz} aria-valuemin={0} aria-valuemax={30}>
-                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${juz / 30 * 100}%` }} />
+                      <div ref={revealChart} data-motion="bar" key={juz} className="h-full rounded-full bg-emerald-600" style={{ width: `${juz / 30 * 100}%` }} />
                     </div>}
                   </dd>
                 </div>
