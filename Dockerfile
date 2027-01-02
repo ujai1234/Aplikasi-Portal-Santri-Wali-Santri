@@ -42,6 +42,10 @@ RUN printf 'server {\n\
         try_files $uri $uri/ /index.html;\n\
     }\n\
 \n\
+    location ~ ^/(sw|pwa)[.](js|css)$ {\n\
+        add_header Cache-Control "no-cache" always;\n\
+        try_files $uri =404;\n\
+    }\n\
     # Cache static assets\n\
     location ~* \\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {\n\
         expires 1y;\n\

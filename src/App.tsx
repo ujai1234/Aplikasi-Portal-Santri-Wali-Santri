@@ -247,6 +247,14 @@ function Login() {
               )}
             </button>
           </form>
+          <div className="bqa-install">
+            <button type="button" data-pwa-install="">Pasang Portal Santri BQA</button>
+            <details>
+              <summary>Pasang Portal Santri BQA di layar utama</summary>
+              <p className="browser-guide">Di menu Chrome atau Edge, pilih Instal aplikasi atau Tambahkan ke layar utama jika tersedia.</p>
+              <p className="ios-guide">Buka di Safari, ketuk Bagikan, pilih Tambahkan ke Layar Utama, lalu ketuk Tambah.</p>
+            </details>
+          </div>
 
           {authView === 'LOGIN' && portalGoogleEnabled && (
             <>
